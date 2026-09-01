@@ -1,0 +1,143 @@
+# Guia de Providers — Cutiazinha
+
+> Como configurar cada provedor de IA suportado pelo Cutiazinha.
+
+**Palavras-chave:** `deepseek`, `maritaca`, `ollama`, `llamacpp`, `colibri`, `airllm`, `api-key`.
+
+---
+
+## Ollama (recomendado para privacidade)
+
+O Ollama roda modelos de IA localmente no seu computador.
+
+### Instalação
+
+1. Acesse [ollama.com](https://ollama.com) e instale para o seu sistema.
+2. Baixe um modelo:
+   ```bash
+   ollama pull llama3.1:8b
+   ```
+
+### Configuração no Cutiazinha
+
+- **URL Ollama**: `http://localhost:11434`
+- **Modelo local**: `llama3.1:8b` (ou outro que você tenha baixado)
+- **Modo de roteamento**: `Automático` ou `Sempre local`
+
+### Quando usar
+
+- Quando você quer privacidade total.
+- Quando não tem chave de API paga.
+- Quando a tarefa é simples (resumir, traduzir, classificar).
+
+---
+
+## DeepSeek
+
+DeepSeek é uma IA chinesa com API compatível com OpenAI.
+
+### Como obter chave
+
+1. Acesse [platform.deepseek.com](https://platform.deepseek.com).
+2. Crie uma conta e gere uma API Key.
+
+### Configuração no Cutiazinha
+
+- **Provedor remoto**: `deepseek`
+- **DeepSeek API Key**: sua chave
+- **Modelo remoto**: `deepseek-chat`
+
+### Quando usar
+
+- Tarefas complexas, código, raciocínio.
+- Quando você quer respostas poderosas e estável.
+
+---
+
+## Maritaca AI
+
+Maritaca é uma IA brasileira, muito boa para português.
+
+### Como obter chave
+
+1. Acesse [maritaca.ai](https://maritaca.ai).
+2. Crie uma conta e gere uma API Key.
+
+### Configuração no Cutiazinha
+
+- **Provedor remoto**: `maritaca`
+- **Maritaca API Key**: sua chave
+- **Modelo remoto**: `sabia-3`
+
+### Quando usar
+
+- Textos em português brasileiro.
+- Quando você prefere apoiar uma empresa brasileira.
+
+---
+
+## llama.cpp (futuro)
+
+llama.cpp é um servidor de inferência local extremamente eficiente.
+
+### Como será configurado
+
+- Rodar `llama.cpp server` localmente.
+- Configurar URL no Cutiazinha.
+
+Status: adapter criado, implementação em andamento.
+
+---
+
+## Colibri (futuro)
+
+Colibri é um engine C puro para rodar modelos grandes em hardware modesto.
+
+### Como será configurado
+
+- Instalar binário `coli`.
+- Configurar caminho no Cutiazinha.
+
+Status: adapter criado, integração via subprocesso planejada.
+
+---
+
+## AirLLM Proxy (experimental)
+
+AirLLM permite rodar modelos enormes (70B+) em GPUs pequenas via Python.
+
+### Configuração
+
+- Rodar o servidor AirLLM Python localmente.
+- Configurar URL proxy no Cutiazinha.
+
+Status: experimental, não priorizado.
+
+---
+
+## Provider genérico (OpenAI-compatible)
+
+Você pode usar qualquer API que siga o formato OpenAI.
+
+### Configuração
+
+Atualmente requer adaptação no código. Veja `adapters/llm/generic/`.
+
+---
+
+## Roteamento automático
+
+O Cutiazinha pode escolher sozinho qual provider usar:
+
+- **Tarefas simples** → Ollama local.
+- **Tarefas complexas** → DeepSeek/Maritaca remoto.
+
+Para ativar, configure **Modo de roteamento** = `Automático`.
+
+---
+
+## Segurança das chaves
+
+- As chaves são salvas no SQLite local do seu dispositivo.
+- Nunca compartilhe seu arquivo de banco de dados.
+- Não commitamos chaves no Git.
