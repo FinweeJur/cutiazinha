@@ -2,6 +2,8 @@
 
 > Hub central de IA multimodal (texto, voz, anexos) cross-platform: **Desktop** (Windows/Linux/macOS via Wails) e **Android** (via gomobile + Kotlin).
 
+[![Licença: AGPL-3.0](https://img.shields.io/badge/licen%C3%A7a-AGPL--3.0-blue.svg)](LICENSE)
+
 **Palavras-chave:** `ia-local`, `llm`, `multimodal`, `deepseek`, `maritaca`, `ollama`, `go`, `react`, `wails`, `android`, `pt-BR`, `español`, `open-source`, `low-ram`.
 
 ---
@@ -216,7 +218,11 @@ Resumo:
 
 ## Licença
 
-A definir. Todo o código produzido é open source. Os avisos de terceiros (PicoClaw MIT, fonte OFL) estão em [`NOTICE.md`](NOTICE.md).
+**GNU AGPL-3.0** (ou versão posterior). Veja [`LICENSE`](LICENSE).
+
+Em palavras simples 🌱: você pode **usar, estudar, mudar e compartilhar** o Cutiazinha. Se oferecer uma versão modificada a outras pessoas, **inclusive como serviço pela internet**, precisa abrir o código também. É como uma receita de bolo comunitária: quem melhora a receita devolve a melhoria para a comunidade.
+
+Os avisos de terceiros (PicoClaw MIT, fonte OFL) estão em [`NOTICE.md`](NOTICE.md).
 
 ---
 

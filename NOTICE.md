@@ -1,5 +1,7 @@
 # Avisos de terceiros (NOTICE)
 
+**Cutiazinha** © 2026 comunidade Cutiazinha, licenciado sob a **GNU AGPL-3.0-or-later** (veja [`LICENSE`](LICENSE)).
+
 O Cutiazinha nasceu de um fork do **PicoClaw** (https://github.com/sipeed/picoclaw).
 Partes do histórico e algumas ideias (skills em SKILL.md, MCP, cadeia de fallback,
 filtro de segredos, guarda anti-SSRF) vêm de lá. O aviso de licença original segue abaixo.

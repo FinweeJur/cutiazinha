@@ -10,5 +10,9 @@
     "name": "Comunidade Cutiazinha",
     "email": ""
   },
-  "frontend:dir": "../ui-shared"
+  "frontend:dir": "../ui-shared",
+  "info": {
+    "productName": "Cutiazinha",
+    "copyright": "Cutiazinha © 2026 comunidade Cutiazinha. Licença AGPL-3.0-or-later."
+  }
 }

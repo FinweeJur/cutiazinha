@@ -188,6 +188,8 @@ export const es: Record<ChaveTexto, string> = {
   'config.roteamento.ajuda': 'En el modo local, tus mensajes nunca salen de la computadora.',
   'priv.exportado': 'Archivo de conversaciones descargado.',
   'priv.importar.arquivo': 'Archivo exportado (.json)',
+  'sobre.licenca': 'Cutiazinha es software libre, bajo la licencia GNU AGPL-3.0. Puedes usarlo, estudiarlo, cambiarlo y compartirlo. Si ofreces una versión modificada a otras personas, incluso por la red, también debes compartir el código.',
+  'sobre.codigo': 'Ver el código fuente (se abre en una pestaña nueva)',
   'priv.sobre': 'Tus datos se quedan en tu computadora. Cutiazinha no tiene telemetría ni envía nada a terceros sin que elijas un proveedor en la nube.',
   'conversa.apagada': 'Conversación "{titulo}" borrada.',
   'erro.audio.navegador': 'Este navegador no graba audio. Prueba otro navegador o escribe el mensaje.',

@@ -5,6 +5,9 @@ import { useT } from '../../i18n';
 import type { Config } from '../../types';
 import { CampoMarcar, CampoTexto, botaoPrimario, botaoSecundario } from './Campos';
 
+// AGPL-3.0, seção 13: quem usa pela rede precisa achar o código-fonte.
+const CODIGO_FONTE = 'https://github.com/FinweeJur/cutiazinha';
+
 interface Props {
   rascunho: Config;
   mudar: (chave: string, valor: string) => void;
@@ -76,6 +79,10 @@ export function PainelPrivacidade({ rascunho, mudar }: Props) {
       </fieldset>
       <p role="status" aria-live="polite" className="mt-3 text-sm">{status}</p>
       <p className="mt-3 text-sm text-texto-suave">{t('priv.sobre')}</p>
+      <p className="mt-3 text-sm text-texto-suave">{t('sobre.licenca')}</p>
+      <p className="mt-1 text-sm">
+        <a href={CODIGO_FONTE} target="_blank" rel="noopener noreferrer" className="underline">{t('sobre.codigo')}</a>
+      </p>
     </div>
   );
 }

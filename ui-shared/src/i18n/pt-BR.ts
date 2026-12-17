@@ -188,6 +188,8 @@ export const ptBR = {
   'config.roteamento.ajuda': 'No modo local, suas mensagens nunca saem do computador.',
   'priv.exportado': 'Arquivo de conversas baixado.',
   'priv.importar.arquivo': 'Arquivo exportado (.json)',
+  'sobre.licenca': 'A Cutiazinha é software livre, sob a licença GNU AGPL-3.0. Você pode usar, estudar, mudar e compartilhar. Se oferecer uma versão modificada a outras pessoas, inclusive pela rede, precisa compartilhar o código também.',
+  'sobre.codigo': 'Ver o código-fonte (abre em nova aba)',
   'priv.sobre': 'Seus dados ficam no seu computador. A Cutiazinha não tem telemetria nem envia nada para terceiros sem você escolher um provedor na nuvem.',
   'conversa.apagada': 'Conversa "{titulo}" apagada.',
   'erro.audio.navegador': 'Este navegador não grava áudio. Tente outro navegador ou escreva a mensagem.',
