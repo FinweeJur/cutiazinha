@@ -29,5 +29,7 @@ func (c *ClienteColibri) Nome() string {
 
 // CompletaStream executa o binário Colibri e faz streaming da resposta.
 func (c *ClienteColibri) CompletaStream(ctx context.Context, req interfaces.RequisicaoChat, cb interfaces.RespostaStreaming) error {
-	return fmt.Errorf("colibri adapter ainda não implementado")
+	_ = req
+	_ = cb
+	return fmt.Errorf("o adapter Colibri ainda não foi implementado")
 }

@@ -1,264 +1,274 @@
+// Package router expõe a API HTTP + SSE do core.
+//
+// Segurança (defesa em camadas):
+//  1. Escuta só em 127.0.0.1 por padrão.
+//  2. Exige um token de sessão (Authorization: Bearer) em /api/*.
+//  3. Confere Host (contra DNS rebinding) e Origin (CORS estrito).
+//  4. Limita tamanho de corpo, taxa de requisições e tempo de cabeçalho.
+//  5. Nunca devolve segredos: chaves de API saem mascaradas.
 package router
 
 import (
-	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"log"
+	"net"
 	"net/http"
-	"strings"
+	"os"
+	"path/filepath"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"cutiazinha/core/brain"
 	"cutiazinha/core/interfaces"
-	"cutiazinha/core/multimodal"
+	"cutiazinha/core/mcp"
+	"cutiazinha/core/seguranca"
+	"cutiazinha/core/skills"
 )
+
+// Opcoes configura o servidor.
+type Opcoes struct {
+	// Token exigido nas rotas /api (vazio = gera um aleatório).
+	Token string
+	// SemAutenticacao desliga o token (só para testes!).
+	SemAutenticacao bool
+	// Origens permitidas no CORS (ex.: http://localhost:5173, wails://wails).
+	Origens []string
+	// Hosts aceitos no cabeçalho Host. Vazio = só nomes de loopback.
+	// Use []string{"*"} para aceitar qualquer (quando exposto na rede, com token).
+	Hosts []string
+	// DirDados é a pasta de dados (skills da pessoa usuária ficam em DirDados/skills).
+	DirDados string
+	// DirUI, se definido, serve a interface web estática (ui-shared/dist).
+	DirUI string
+	// Montador constrói o roteador de LLMs a partir das configs.
+	Montador func(interfaces.IStorage) *brain.RoteadorTarefas
+	// LimiteTaxa: requisições por segundo por IP (0 = padrão 20).
+	LimiteTaxa float64
+}
+
+// OrigensPadrao cobre a UI em desenvolvimento (Vite) e o Wails.
+var OrigensPadrao = []string{
+	"http://localhost:5173", "http://127.0.0.1:5173",
+	"http://localhost:4173", "http://127.0.0.1:4173",
+	"wails://wails", "wails://wails.localhost", "http://wails.localhost",
+}
 
 // Servidor agrupa as dependências do roteador.
 type Servidor struct {
-	storage  interfaces.IStorage
-	roteador *brain.RoteadorTarefas
+	storage  *brain.ArmazenamentoLocal
+	op       Opcoes
+	roteador atomic.Pointer[brain.RoteadorTarefas]
+	skills   skills.Carregador
+	mcp      *mcp.Gerenciador
+
+	aprovacoes  sync.Map // id -> chan bool
+	comparacoes sync.Map // id -> *comparacao
+	limitador   *limitador
+	recarregaMu sync.Mutex
+	mcpMu       sync.Mutex
 }
 
-// NovoServidor cria o roteador com as dependências injetadas.
-func NovoServidor(storage interfaces.IStorage, roteador *brain.RoteadorTarefas) *Servidor {
-	return &Servidor{storage: storage, roteador: roteador}
+// NovoServidor cria o servidor com as dependências injetadas.
+func NovoServidor(storage *brain.ArmazenamentoLocal, op Opcoes) *Servidor {
+	if op.Token == "" && !op.SemAutenticacao {
+		t, err := seguranca.GeraToken()
+		if err != nil {
+			panic(err)
+		}
+		op.Token = t
+	}
+	if op.Origens == nil {
+		op.Origens = OrigensPadrao
+	}
+	if op.Montador == nil {
+		op.Montador = brain.MontaRoteador
+	}
+	if op.LimiteTaxa <= 0 {
+		op.LimiteTaxa = 20
+	}
+	s := &Servidor{
+		storage:   storage,
+		op:        op,
+		mcp:       mcp.NovoGerenciador(),
+		limitador: novoLimitador(op.LimiteTaxa, int(op.LimiteTaxa*3)),
+	}
+	if op.DirDados != "" {
+		s.skills.DirUsuario = filepath.Join(op.DirDados, "skills")
+	}
+	s.roteador.Store(op.Montador(storage))
+	return s
 }
 
-// Rotas registra todas as rotas no mux padrão.
-func (s *Servidor) Rotas() *http.ServeMux {
+// Token devolve o token de sessão (para mostrar no terminal ou entregar ao Wails).
+func (s *Servidor) Token() string { return s.op.Token }
+
+// Roteador atual (pode ser trocado quando a config muda).
+func (s *Servidor) Roteador() *brain.RoteadorTarefas { return s.roteador.Load() }
+
+// Recarrega reconstrói os provedores de IA a partir das configs.
+func (s *Servidor) Recarrega(_ context.Context) {
+	s.recarregaMu.Lock()
+	defer s.recarregaMu.Unlock()
+	s.roteador.Store(s.op.Montador(s.storage))
+}
+
+// RecarregaMCP reconecta os servidores MCP ativos (pode demorar alguns segundos).
+func (s *Servidor) RecarregaMCP(ctx context.Context) {
+	s.mcpMu.Lock()
+	defer s.mcpMu.Unlock()
+	lista, err := s.servidoresMCP()
+	if err != nil {
+		log.Printf("mcp: configuração inválida: %q", err.Error()) // #nosec G706
+		return
+	}
+	s.mcp.Aplica(ctx, lista)
+}
+
+// Fecha encerra conexões MCP abertas.
+func (s *Servidor) Fecha() { s.mcp.Fecha() }
+
+// Rotas registra todas as rotas e aplica os middlewares de segurança.
+func (s *Servidor) Rotas() http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("/api/health", s.health)
-	mux.HandleFunc("/api/config", s.configHandler)
-	mux.HandleFunc("/api/config/", s.configHandler)
-	mux.HandleFunc("/api/chat/stream", s.chatStream)
-	mux.HandleFunc("/api/sugestoes", s.sugestoes)
-	mux.HandleFunc("/api/upload", s.upload)
-	mux.HandleFunc("/api/providers", s.providers)
-	return mux
+	mux.HandleFunc("GET /api/health", s.health)
+
+	mux.HandleFunc("GET /api/config", s.listarConfig)
+	mux.HandleFunc("POST /api/config", s.salvarConfig)
+	mux.HandleFunc("DELETE /api/config/{chave}", s.removerConfig)
+
+	mux.HandleFunc("POST /api/chat/stream", s.chatStream)
+	mux.HandleFunc("POST /api/aprovacao/{id}", s.responderAprovacao)
+
+	mux.HandleFunc("GET /api/conversas", s.listarConversas)
+	mux.HandleFunc("POST /api/conversas", s.criarConversa)
+	mux.HandleFunc("GET /api/conversas/{id}", s.pegarConversa)
+	mux.HandleFunc("PATCH /api/conversas/{id}", s.renomearConversa)
+	mux.HandleFunc("DELETE /api/conversas/{id}", s.apagarConversa)
+	mux.HandleFunc("GET /api/conversas/{id}/mensagens", s.listarMensagens)
+	mux.HandleFunc("POST /api/exportar", s.exportar)
+	mux.HandleFunc("POST /api/importar", s.importar)
+
+	mux.HandleFunc("POST /api/comparar", s.comparar)
+	mux.HandleFunc("POST /api/comparar/{id}/voto", s.votar)
+	mux.HandleFunc("GET /api/comparar/placar", s.placar)
+
+	mux.HandleFunc("GET /api/presets", s.listarPresets)
+	mux.HandleFunc("POST /api/presets", s.salvarPreset)
+	mux.HandleFunc("DELETE /api/presets/{id}", s.apagarPreset)
+
+	mux.HandleFunc("GET /api/skills", s.listarSkills)
+	mux.HandleFunc("PATCH /api/skills/{nome}", s.ativarSkill)
+
+	mux.HandleFunc("GET /api/mcp", s.listarMCP)
+	mux.HandleFunc("POST /api/mcp", s.salvarMCP)
+	mux.HandleFunc("DELETE /api/mcp/{nome}", s.apagarMCP)
+	mux.HandleFunc("POST /api/mcp/testar", s.testarMCP)
+
+	mux.HandleFunc("GET /api/sugestoes", s.sugestoes)
+	mux.HandleFunc("GET /api/providers", s.providers)
+	mux.HandleFunc("POST /api/upload", s.upload)
+	mux.HandleFunc("POST /api/transcrever", s.transcrever)
+
+	if s.op.DirUI != "" {
+		mux.Handle("/", s.arquivosUI())
+	}
+
+	var h http.Handler = mux
+	h = s.autenticacao(h)
+	h = s.limitaTaxa(h)
+	h = s.cors(h)
+	h = s.validaHost(h)
+	h = cabecalhosSeguranca(h)
+	h = recuperaPanico(h)
+	return h
+}
+
+func (s *Servidor) httpServer() *http.Server {
+	return &http.Server{
+		Handler:           s.Rotas(),
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       2 * time.Minute, // uploads grandes
+		IdleTimeout:       2 * time.Minute,
+		MaxHeaderBytes:    64 << 10,
+		// WriteTimeout fica 0: respostas em streaming podem levar minutos.
+	}
+}
+
+// Inicia sobe o servidor HTTP com timeouts seguros.
+func (s *Servidor) Inicia(endereco string) error {
+	l, err := net.Listen("tcp", endereco)
+	if err != nil {
+		return err
+	}
+	return s.Serve(l)
+}
+
+// Serve atende num listener já aberto (o app desktop usa uma porta livre aleatória).
+func (s *Servidor) Serve(l net.Listener) error {
+	go s.RecarregaMCP(context.Background())
+	return s.httpServer().Serve(l)
+}
+
+// EnderecoPadrao devolve host:porta respeitando CUTIAZINHA_HOST (padrão 127.0.0.1).
+func EnderecoPadrao(portaPadrao string) string {
+	host := os.Getenv("CUTIAZINHA_HOST")
+	if host == "" {
+		host = "127.0.0.1"
+	}
+	porta := os.Getenv("CUTIAZINHA_PORT")
+	if porta == "" {
+		porta = portaPadrao
+	}
+	if ip := net.ParseIP(host); host != "localhost" && (ip == nil || !ip.IsLoopback()) {
+		log.Printf("⚠️  ATENÇÃO: o core vai escutar em %q (fora do loopback). Outros aparelhos da rede poderão acessar — o token continua obrigatório.", host) // #nosec G706 -- variável de ambiente local, entre aspas
+	}
+	return net.JoinHostPort(host, porta)
 }
 
 func (s *Servidor) health(w http.ResponseWriter, r *http.Request) {
 	responderJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
 
-func (s *Servidor) configHandler(w http.ResponseWriter, r *http.Request) {
-	switch r.Method {
-	case http.MethodGet:
-		s.listarConfig(w, r)
-	case http.MethodPost:
-		s.salvarConfig(w, r)
-	case http.MethodDelete:
-		s.removerConfig(w, r)
-	default:
-		http.Error(w, "método não permitido", http.StatusMethodNotAllowed)
-	}
-}
-
-func (s *Servidor) listarConfig(w http.ResponseWriter, r *http.Request) {
-	configs, err := s.storage.ListaConfigs()
-	if err != nil {
-		responderErro(w, http.StatusInternalServerError, err)
-		return
-	}
-	responderJSON(w, http.StatusOK, configs)
-}
-
-func (s *Servidor) salvarConfig(w http.ResponseWriter, r *http.Request) {
-	var body map[string]string
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		responderErro(w, http.StatusBadRequest, err)
-		return
-	}
-	for chave, valor := range body {
-		if err := s.storage.DefineConfig(chave, valor); err != nil {
-			responderErro(w, http.StatusInternalServerError, err)
-			return
-		}
-	}
-	responderJSON(w, http.StatusOK, map[string]string{"status": "salvo"})
-}
-
-func (s *Servidor) removerConfig(w http.ResponseWriter, r *http.Request) {
-	chave := r.URL.Path[len("/api/config/"):]
-	if chave == "" {
-		http.Error(w, "chave ausente", http.StatusBadRequest)
-		return
-	}
-	if err := s.storage.DefineConfig(chave, ""); err != nil {
-		responderErro(w, http.StatusInternalServerError, err)
-		return
-	}
-	responderJSON(w, http.StatusOK, map[string]string{"status": "removido"})
-}
-
-func (s *Servidor) chatStream(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "método não permitido", http.StatusMethodNotAllowed)
-		return
-	}
-
-	var req interfaces.RequisicaoChat
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		responderErro(w, http.StatusBadRequest, err)
-		return
-	}
-
-	w.Header().Set("Content-Type", "text/event-stream")
-	w.Header().Set("Cache-Control", "no-cache")
-	w.Header().Set("Connection", "keep-alive")
-
-	flusher, ok := w.(http.Flusher)
-	if !ok {
-		http.Error(w, "streaming não suportado", http.StatusInternalServerError)
-		return
-	}
-
-	if s.roteador == nil {
-		fmt.Fprintf(w, "event: erro\ndata: %s\n\n", "nenhum provedor LLM configurado")
-		flusher.Flush()
-		return
-	}
-
-	// Adiciona system prompt no idioma configurado, se ainda não existir.
-	if len(req.Mensagens) == 0 || req.Mensagens[0].Papel != "system" {
-		idioma := "pt-BR"
-		if cfg, err := s.storage.PegaConfig("idioma"); err == nil {
-			idioma = cfg
-		}
-		req.Mensagens = append([]interfaces.Mensagem{{
-			Papel:    "system",
-			Conteudo: brain.PromptSistemaNoIdioma(idioma),
-		}}, req.Mensagens...)
-	}
-
-	ctx := r.Context()
-	err := s.roteador.CompletaStream(ctx, req, func(delta string, done bool) error {
-		if done {
-			fmt.Fprint(w, "event: fim\ndata: [DONE]\n\n")
-		} else {
-			fmt.Fprintf(w, "event: delta\ndata: %s\n\n", delta)
-		}
-		flusher.Flush()
-		return nil
-	})
-
-	if err != nil {
-		fmt.Fprintf(w, "event: erro\ndata: %s\n\n", err.Error())
-		flusher.Flush()
-	}
-}
-
-func (s *Servidor) sugestoes(w http.ResponseWriter, r *http.Request) {
-	idioma := r.URL.Query().Get("idioma")
-	if idioma == "" {
-		idioma = "pt-BR"
-	}
-	responderJSON(w, http.StatusOK, brain.SugestoesPorIdioma(idioma))
-}
-
-func (s *Servidor) upload(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "método não permitido", http.StatusMethodNotAllowed)
-		return
-	}
-
-	r.ParseMultipartForm(32 << 20) // 32 MB em memória/disco temporário
-	file, header, err := r.FormFile("arquivo")
-	if err != nil {
-		responderErro(w, http.StatusBadRequest, err)
-		return
-	}
-	defer file.Close()
-
-	tipo := header.Header.Get("Content-Type")
-	nome := header.Filename
-
-	var preview string
-	switch {
-	case strings.HasPrefix(tipo, "image/"):
-		var buf bytes.Buffer
-		contentType, err := multimodal.ProcessaImagem(file, &buf, 1024)
-		if err != nil {
-			responderErro(w, http.StatusInternalServerError, err)
-			return
-		}
-		preview = fmt.Sprintf("imagem processada (%s, %d bytes)", contentType, buf.Len())
-	case tipo == "application/pdf" || strings.HasSuffix(nome, ".pdf"):
-		var buf bytes.Buffer
-		if err := multimodal.ExtraiTextoPDFStream(file, &buf, 2000); err != nil {
-			responderErro(w, http.StatusInternalServerError, err)
-			return
-		}
-		preview = fmt.Sprintf("pdf processado (%d bytes de texto)", buf.Len())
-	case strings.HasPrefix(tipo, "audio/"):
-		var buf bytes.Buffer
-		formato, err := multimodal.ProcessaAudio(file, &buf, nome)
-		if err != nil {
-			responderErro(w, http.StatusInternalServerError, err)
-			return
-		}
-		preview = fmt.Sprintf("audio processado (%s, %d bytes)", formato, buf.Len())
-	default:
-		responderErro(w, http.StatusBadRequest, fmt.Errorf("tipo não suportado: %s", tipo))
-		return
-	}
-
-	responderJSON(w, http.StatusOK, map[string]string{
-		"nome":    nome,
-		"tipo":    tipo,
-		"preview": preview,
-	})
-}
-
-func (s *Servidor) providers(w http.ResponseWriter, r *http.Request) {
-	providers := []map[string]string{}
-	if s.roteador != nil {
-		if s.roteador.Local != nil {
-			providers = append(providers, map[string]string{
-				"nome":  s.roteador.Local.Nome(),
-				"tipo":  "local",
-				"ativo": "true",
-			})
-		}
-		if s.roteador.Remoto != nil {
-			providers = append(providers, map[string]string{
-				"nome":  s.roteador.Remoto.Nome(),
-				"tipo":  "remoto",
-				"ativo": "true",
-			})
-		}
-	}
-	responderJSON(w, http.StatusOK, providers)
-}
+// --- utilidades -------------------------------------------------------------
 
 func responderJSON(w http.ResponseWriter, status int, payload any) {
-	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(payload)
 }
 
 func responderErro(w http.ResponseWriter, status int, err error) {
-	responderJSON(w, status, map[string]string{"erro": err.Error()})
-}
-
-// Inicia inicia o servidor HTTP.
-func (s *Servidor) Inicia(endereco string) error {
-	return http.ListenAndServe(endereco, s.Rotas())
-}
-
-// SSEEventoDeTeste envia um evento SSE de teste com delay.
-func SSEEventoDeTeste(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Content-Type", "text/event-stream")
-	w.Header().Set("Cache-Control", "no-cache")
-	w.Header().Set("Connection", "keep-alive")
-	flusher := w.(http.Flusher)
-	for i := 0; i < 3; i++ {
-		fmt.Fprintf(w, "event: teste\ndata: ping %d\n\n", i+1)
-		flusher.Flush()
-		time.Sleep(200 * time.Millisecond)
+	msg := err.Error()
+	var maxErr *http.MaxBytesError
+	if errors.As(err, &maxErr) {
+		status = http.StatusRequestEntityTooLarge
+		msg = fmt.Sprintf("o conteúdo enviado passou do limite de %d MB", maxErr.Limit>>20)
 	}
-	fmt.Fprint(w, "event: fim\ndata: [DONE]\n\n")
-	flusher.Flush()
+	if errors.Is(err, brain.ErrNaoEncontrado) {
+		status = http.StatusNotFound
+	}
+	responderJSON(w, status, map[string]string{"erro": seguranca.Redige(msg)})
 }
 
+// lerJSON decodifica o corpo com limite de tamanho e sem campos extras perigosos.
+func lerJSON(w http.ResponseWriter, r *http.Request, limite int64, destino any) error {
+	r.Body = http.MaxBytesReader(w, r.Body, limite)
+	dec := json.NewDecoder(r.Body)
+	if err := dec.Decode(destino); err != nil {
+		var maxErr *http.MaxBytesError
+		if errors.As(err, &maxErr) {
+			return err
+		}
+		return fmt.Errorf("JSON inválido: %w", err)
+	}
+	return nil
+}
 
+func jsonTexto(v any) (string, error) {
+	b, err := json.Marshal(v)
+	return string(b), err
+}

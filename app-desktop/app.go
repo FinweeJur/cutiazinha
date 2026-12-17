@@ -4,21 +4,21 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"net"
 	"os"
 	"path/filepath"
 
-	"cutiazinha/adapters/llm/deepseek"
-	"cutiazinha/adapters/llm/maritaca"
-	"cutiazinha/adapters/llm/ollama"
 	"cutiazinha/core/brain"
-	"cutiazinha/core/interfaces"
 	"cutiazinha/core/router"
+	"cutiazinha/core/seguranca"
 )
 
 // App é a aplicação Wails que envelopa o core Cutiazinha.
 type App struct {
-	ctx     context.Context
-	storage interfaces.IStorage
+	ctx      context.Context
+	servidor *router.Servidor
+	url      string
+	erro     error
 }
 
 // NewApp cria uma nova aplicação.
@@ -26,77 +26,75 @@ func NewApp() *App {
 	return &App{}
 }
 
-// startup é chamado quando o app inicia. Inicia o core em uma goroutine.
+// startup é chamado quando o app inicia. O core sobe numa porta livre
+// de 127.0.0.1 (só a própria máquina acessa) e exige token.
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
-
-	go func() {
-		if err := a.iniciarCore(); err != nil {
-			log.Printf("falha no core: %v", err)
-		}
-	}()
+	if err := a.iniciarCore(); err != nil {
+		a.erro = err
+		log.Printf("falha no core: %v", err)
+	}
 }
 
-// iniciarCore inicializa storage, roteador e servidor HTTP.
+func (a *App) shutdown(_ context.Context) {
+	if a.servidor != nil {
+		a.servidor.Fecha()
+	}
+}
+
 func (a *App) iniciarCore() error {
-	dir, err := os.UserConfigDir()
+	dados := os.Getenv("CUTIAZINHA_DADOS")
+	if dados == "" {
+		base, err := os.UserConfigDir()
+		if err != nil {
+			return err
+		}
+		dados = filepath.Join(base, "Cutiazinha")
+	}
+	chave, err := seguranca.CarregaOuCriaChave(dados)
+	if err != nil {
+		return fmt.Errorf("falha ao preparar a chave de criptografia: %w", err)
+	}
+	cifra, err := seguranca.NovaCifra(chave)
 	if err != nil {
 		return err
 	}
-	appDir := filepath.Join(dir, "Cutiazinha")
-	if err := os.MkdirAll(appDir, 0755); err != nil {
-		return err
-	}
-	caminhoDB := filepath.Join(appDir, "cutiazinha.db")
-
-	storage, err := brain.NovoArmazenamentoLocal(caminhoDB)
+	storage, err := brain.NovoArmazenamentoLocal(filepath.Join(dados, "cutiazinha.db"), brain.ComCifra(cifra))
 	if err != nil {
 		return fmt.Errorf("falha ao inicializar storage: %w", err)
 	}
-	a.storage = storage
-
-	roteador := montarRoteador(storage)
-	srv := router.NovoServidor(storage, roteador)
 
 	porta := os.Getenv("CUTIAZINHA_PORT")
 	if porta == "" {
-		porta = "18080"
+		porta = "0" // porta livre escolhida pelo sistema
 	}
-
-	log.Printf("Cutiazinha core rodando em http://localhost:%s", porta)
-	return srv.Inicia(":" + porta)
-}
-
-func montarRoteador(storage interfaces.IStorage) *brain.RoteadorTarefas {
-	configs, _ := storage.ListaConfigs()
-
-	baseOllama := configs["ollama_base_url"]
-	if baseOllama == "" {
-		baseOllama = "http://localhost:11434"
+	l, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", porta))
+	if err != nil {
+		return err
 	}
-	provedorLocal := ollama.Novo(baseOllama, configs["modelo_local"])
-
-	var provedorRemoto interfaces.ILLM
-	switch configs["provedor_remoto"] {
-	case "maritaca":
-		provedorRemoto = maritaca.Novo(configs["maritaca_api_key"], configs["modelo_remoto"])
-	default:
-		provedorRemoto = deepseek.Novo(configs["deepseek_api_key"], configs["modelo_remoto"])
-	}
-
-	modo := brain.ModoRoteamento(configs["roteamento_modo"])
-	if modo == "" {
-		modo = brain.ModoAuto
-	}
-
-	return brain.NovoRoteadorTarefas(provedorLocal, provedorRemoto, modo)
+	a.servidor = router.NovoServidor(storage, router.Opcoes{DirDados: dados})
+	a.url = "http://" + l.Addr().String()
+	go func() {
+		if err := a.servidor.Serve(l); err != nil {
+			log.Printf("core parou: %v", err)
+		}
+	}()
+	log.Printf("Cutiazinha core rodando em %s", a.url)
+	return nil
 }
 
 // CoreURL retorna a URL do servidor core para a UI se conectar.
-func (a *App) CoreURL() string {
-	porta := os.Getenv("CUTIAZINHA_PORT")
-	if porta == "" {
-		porta = "18080"
+func (a *App) CoreURL() (string, error) {
+	if a.erro != nil {
+		return "", a.erro
 	}
-	return fmt.Sprintf("http://localhost:%s", porta)
+	return a.url, nil
+}
+
+// CoreToken entrega o token de sessão à UI embarcada (nunca vai para a rede).
+func (a *App) CoreToken() string {
+	if a.servidor == nil {
+		return ""
+	}
+	return a.servidor.Token()
 }

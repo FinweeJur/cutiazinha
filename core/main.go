@@ -1,65 +1,84 @@
+// Comando principal do core da Cutiazinha (modo web/servidor local).
+//
+// Variáveis de ambiente:
+//
+//	CUTIAZINHA_DADOS   pasta de dados (padrão: <config do sistema>/Cutiazinha)
+//	CUTIAZINHA_DB      caminho do banco (padrão: <dados>/cutiazinha.db)
+//	CUTIAZINHA_HOST    endereço de escuta (padrão: 127.0.0.1)
+//	CUTIAZINHA_PORT    porta (padrão: 8080)
+//	CUTIAZINHA_TOKEN   token fixo (padrão: gerado a cada início)
+//	CUTIAZINHA_SENHA   deriva a chave mestra de uma senha (Argon2id)
+//	CUTIAZINHA_UI_DIR  pasta com a interface compilada (ui-shared/dist)
+//	CUTIAZINHA_MOCK=1  provedores de demonstração, sem rede
 package main
 
 import (
 	"fmt"
 	"log"
 	"os"
+	"path/filepath"
+	"strings"
 
-	"cutiazinha/adapters/llm/deepseek"
-	"cutiazinha/adapters/llm/maritaca"
-	"cutiazinha/adapters/llm/ollama"
 	"cutiazinha/core/brain"
-	"cutiazinha/core/interfaces"
 	"cutiazinha/core/router"
+	"cutiazinha/core/seguranca"
 )
 
+// PastaDados devolve a pasta de dados da Cutiazinha.
+func PastaDados() string {
+	if d := os.Getenv("CUTIAZINHA_DADOS"); d != "" {
+		return d
+	}
+	base, err := os.UserConfigDir()
+	if err != nil {
+		base = "."
+	}
+	return filepath.Join(base, "Cutiazinha")
+}
+
 func main() {
-	caminhoDB := os.Getenv("CUTIAZINHA_DB")
-	if caminhoDB == "" {
-		caminhoDB = "cutiazinha.db"
+	dados := PastaDados()
+	chave, err := seguranca.CarregaOuCriaChave(dados)
+	if err != nil {
+		log.Fatalf("falha ao preparar a chave de criptografia: %v", err)
+	}
+	cifra, err := seguranca.NovaCifra(chave)
+	if err != nil {
+		log.Fatalf("falha na criptografia: %v", err)
 	}
 
-	storage, err := brain.NovoArmazenamentoLocal(caminhoDB)
+	caminhoDB := os.Getenv("CUTIAZINHA_DB")
+	if caminhoDB == "" {
+		caminhoDB = filepath.Join(dados, "cutiazinha.db")
+	}
+	storage, err := brain.NovoArmazenamentoLocal(caminhoDB, brain.ComCifra(cifra))
 	if err != nil {
 		log.Fatalf("falha ao inicializar storage: %v", err)
 	}
 
-	roteador := montarRoteador(storage)
-	srv := router.NovoServidor(storage, roteador)
-
-	porta := os.Getenv("CUTIAZINHA_PORT")
-	if porta == "" {
-		porta = "8080"
+	op := router.Opcoes{
+		Token:    os.Getenv("CUTIAZINHA_TOKEN"),
+		DirDados: dados,
+		DirUI:    os.Getenv("CUTIAZINHA_UI_DIR"),
 	}
+	if extra := os.Getenv("CUTIAZINHA_ORIGENS"); extra != "" {
+		op.Origens = append(append([]string{}, router.OrigensPadrao...), strings.Split(extra, ",")...)
+	}
+	if hosts := os.Getenv("CUTIAZINHA_HOSTS"); hosts != "" {
+		op.Hosts = strings.Split(hosts, ",")
+	}
+	srv := router.NovoServidor(storage, op)
+	defer srv.Fecha()
 
-	fmt.Printf("Cutiazinha core rodando em http://localhost:%s\n", porta)
-	if err := srv.Inicia(":" + porta); err != nil {
+	endereco := router.EnderecoPadrao("8080")
+	fmt.Printf("🦝 Cutiazinha core rodando em http://%s\n", endereco)
+	fmt.Printf("🔑 Token de sessão: %s\n", srv.Token())
+	if op.DirUI != "" {
+		fmt.Printf("🌐 Abra: http://%s/#token=%s\n", endereco, srv.Token())
+	} else {
+		fmt.Printf("🌐 UI em desenvolvimento: http://localhost:5173/#token=%s\n", srv.Token())
+	}
+	if err := srv.Inicia(endereco); err != nil {
 		log.Fatalf("falha ao iniciar servidor: %v", err)
 	}
-}
-
-// montarRoteador lê as configs e instancia os adapters ativos.
-func montarRoteador(storage interfaces.IStorage) *brain.RoteadorTarefas {
-	configs, _ := storage.ListaConfigs()
-
-	baseOllama := configs["ollama_base_url"]
-	if baseOllama == "" {
-		baseOllama = "http://localhost:11434"
-	}
-	provedorLocal := ollama.Novo(baseOllama, configs["modelo_local"])
-
-	var provedorRemoto interfaces.ILLM
-	switch configs["provedor_remoto"] {
-	case "maritaca":
-		provedorRemoto = maritaca.Novo(configs["maritaca_api_key"], configs["modelo_remoto"])
-	default:
-		provedorRemoto = deepseek.Novo(configs["deepseek_api_key"], configs["modelo_remoto"])
-	}
-
-	modo := brain.ModoRoteamento(configs["roteamento_modo"])
-	if modo == "" {
-		modo = brain.ModoAuto
-	}
-
-	return brain.NovoRoteadorTarefas(provedorLocal, provedorRemoto, modo)
 }

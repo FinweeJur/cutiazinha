@@ -3,18 +3,53 @@ package multimodal
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"fmt"
 	"io"
 	"os/exec"
 	"strings"
 )
 
+// LimitePDF é o maior PDF aceito em memória (25 MB).
+const LimitePDF = 25 << 20
+
+// ExtraiTextoPDFContexto extrai texto de um PDF: tenta a extração básica
+// em Go; se não achar texto, usa o pdftotext (poppler, livre) com tempo limite.
+func ExtraiTextoPDFContexto(ctx context.Context, origem io.Reader, saida io.Writer, maxChunk int) error {
+	buf := new(bytes.Buffer)
+	if _, err := io.Copy(buf, io.LimitReader(origem, LimitePDF)); err != nil {
+		return err
+	}
+	var basico bytes.Buffer
+	if err := ExtraiTextoPDFStream(bytes.NewReader(buf.Bytes()), &basico, maxChunk); err == nil && len(bytes.TrimSpace(basico.Bytes())) > 20 {
+		_, err := io.Copy(saida, &basico)
+		return err
+	}
+	texto, err := extracaoPdftotextCtx(ctx, bytes.NewReader(buf.Bytes()))
+	if err != nil {
+		return fmt.Errorf("não há texto legível neste PDF (pode ser uma imagem escaneada) — %w", err)
+	}
+	return escreveChunks(texto, saida, maxChunk)
+}
+
+func extracaoPdftotextCtx(ctx context.Context, origem io.Reader) (string, error) {
+	cmd := exec.CommandContext(ctx, "pdftotext", "-q", "-", "-")
+	cmd.Stdin = origem
+	out, err := cmd.Output()
+	if err != nil {
+		return "", err
+	}
+	return string(out), nil
+}
+
 // ExtraiTextoPDF extrai texto de um PDF sem carregá-lo inteiro na RAM.
 // Tenta primeiro uma extração básica via stream; se disponível, usa pdftotext.
 func ExtraiTextoPDF(origem io.Reader, saida io.Writer, maxChunk int) error {
 	// Buffer moderado para leitura do PDF.
 	buf := new(bytes.Buffer)
-	io.Copy(buf, origem)
+	if _, err := io.Copy(buf, io.LimitReader(origem, LimitePDF)); err != nil {
+		return err
+	}
 
 	texto, err := extracaoBasicaPDF(buf.Bytes())
 	if err != nil || len(texto) == 0 {
@@ -56,7 +91,7 @@ func extracaoBasicaPDF(data []byte) (string, error) {
 
 // extracaoPdftotext chama o utilitário pdftotext do sistema via stdin/stdout.
 func extracaoPdftotext(origem io.Reader) (string, error) {
-	cmd := exec.Command("pdftotext", "-", "-")
+	cmd := exec.Command("pdftotext", "-q", "-", "-")
 	cmd.Stdin = origem
 	out, err := cmd.Output()
 	if err != nil {

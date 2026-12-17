@@ -17,11 +17,17 @@ const (
 	ModoRemoto ModoRoteamento = "remoto"
 )
 
-// RoteadorTarefas decide se uma tarefa vai para modelo local ou remoto.
+// RoteadorTarefas decide se uma tarefa vai para modelo local ou remoto
+// e, se o provedor escolhido falhar ANTES do primeiro token, tenta os
+// provedores de reserva (cadeia de fallback, ideia vinda do PicoClaw).
 type RoteadorTarefas struct {
 	Local  interfaces.ILLM
 	Remoto interfaces.ILLM
 	Modo   ModoRoteamento
+	// Reserva é a cadeia de fallback, em ordem.
+	Reserva []interfaces.ILLM
+	// Todos lista os provedores disponíveis (para "Comparar" e seleção manual).
+	Todos []interfaces.ILLM
 }
 
 // NovoRoteadorTarefas cria o roteador.
@@ -29,7 +35,13 @@ func NovoRoteadorTarefas(local, remoto interfaces.ILLM, modo ModoRoteamento) *Ro
 	if modo == "" {
 		modo = ModoAuto
 	}
-	return &RoteadorTarefas{Local: local, Remoto: remoto, Modo: modo}
+	r := &RoteadorTarefas{Local: local, Remoto: remoto, Modo: modo}
+	for _, p := range []interfaces.ILLM{local, remoto} {
+		if p != nil {
+			r.Todos = append(r.Todos, p)
+		}
+	}
+	return r
 }
 
 // Nome retorna o nome do roteador.
@@ -37,27 +49,101 @@ func (r *RoteadorTarefas) Nome() string {
 	return "roteador"
 }
 
-// CompletaStream encaminha a requisição para o provedor escolhido.
+// Provedor busca um provedor pelo nome (sem diferenciar maiúsculas).
+func (r *RoteadorTarefas) Provedor(nome string) interfaces.ILLM {
+	for _, p := range r.Todos {
+		if strings.EqualFold(p.Nome(), nome) {
+			return p
+		}
+	}
+	return nil
+}
+
+// CompletaStream encaminha a requisição para o provedor escolhido,
+// com fallback automático para a cadeia de reserva.
 func (r *RoteadorTarefas) CompletaStream(ctx context.Context, req interfaces.RequisicaoChat, cb interfaces.RespostaStreaming) error {
-	provedor := r.escolherProvedor(req)
-	if provedor == nil {
+	if cb == nil {
+		cb = func(interfaces.Evento) error { return nil }
+	}
+	var principal interfaces.ILLM
+	if req.Provedor != "" {
+		principal = r.Provedor(req.Provedor)
+	}
+	if principal == nil {
+		principal = r.escolherProvedor(req)
+	}
+	cadeia := r.cadeia(principal)
+	if len(cadeia) == 0 {
 		return fmt.Errorf("nenhum provedor disponível para o modo %s", r.Modo)
 	}
-	if cb == nil {
-		cb = func(delta string, done bool) error { return nil }
+
+	var erros []string
+	for i, p := range cadeia {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if i > 0 {
+			aviso := fmt.Sprintf("%s não respondeu. Tentando %s.", cadeia[i-1].Nome(), p.Nome())
+			if err := cb(interfaces.Evento{Tipo: interfaces.EventoAviso, Texto: aviso}); err != nil {
+				return err
+			}
+		}
+		if err := cb(interfaces.Evento{Tipo: interfaces.EventoProvedor, Texto: p.Nome()}); err != nil {
+			return err
+		}
+		comecou := false
+		err := p.CompletaStream(ctx, req, func(ev interfaces.Evento) error {
+			if ev.Tipo == interfaces.EventoDelta || ev.Tipo == interfaces.EventoChamadas {
+				comecou = true
+			}
+			return cb(ev)
+		})
+		if err == nil {
+			return nil
+		}
+		// Depois do 1º token não dá para trocar de provedor sem duplicar texto.
+		if comecou || ctx.Err() != nil {
+			return err
+		}
+		erros = append(erros, fmt.Sprintf("%s: %v", p.Nome(), err))
 	}
-	return provedor.CompletaStream(ctx, req, cb)
+	return fmt.Errorf("todos os provedores falharam — %s", strings.Join(erros, "; "))
+}
+
+// cadeia monta [principal, reservas...] sem repetir provedor.
+func (r *RoteadorTarefas) cadeia(principal interfaces.ILLM) []interfaces.ILLM {
+	var out []interfaces.ILLM
+	visto := map[interfaces.ILLM]bool{}
+	adiciona := func(p interfaces.ILLM) {
+		if p != nil && !visto[p] {
+			visto[p] = true
+			out = append(out, p)
+		}
+	}
+	adiciona(principal)
+	for _, p := range r.Reserva {
+		// No modo local, a reserva só aceita provedores locais.
+		if r.Modo == ModoLocal && !EhLocal(p) {
+			continue
+		}
+		adiciona(p)
+	}
+	return out
 }
 
 // escolherProvedor retorna o adapter adequado para a requisição.
 func (r *RoteadorTarefas) escolherProvedor(req interfaces.RequisicaoChat) interfaces.ILLM {
 	switch r.Modo {
 	case ModoLocal:
+		// "Sempre local" nunca cai para a nuvem: privacidade em primeiro lugar.
 		return r.Local
 	case ModoRemoto:
-		return r.Remoto
+		if r.Remoto != nil {
+			return r.Remoto
+		}
+		return r.Local
 	default: // auto
-		if r.Local != nil && r.tarefaSimples(req) {
+		if r.Local != nil && (r.Remoto == nil || r.tarefaSimples(req)) {
 			return r.Local
 		}
 		return r.Remoto
@@ -69,7 +155,13 @@ func (r *RoteadorTarefas) tarefaSimples(req interfaces.RequisicaoChat) bool {
 	if len(req.Mensagens) == 0 {
 		return true
 	}
-	ultima := req.Mensagens[len(req.Mensagens)-1].Conteudo
+	ultima := ""
+	for i := len(req.Mensagens) - 1; i >= 0; i-- {
+		if req.Mensagens[i].Papel == "user" {
+			ultima = req.Mensagens[i].Conteudo
+			break
+		}
+	}
 	texto := strings.ToLower(ultima)
 
 	// Palavras-chave de tarefas simples.

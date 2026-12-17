@@ -6,11 +6,11 @@ import (
 
 // Sugestao representa uma tarefa sugerida para onboarding na UI.
 type Sugestao struct {
-	ID          string `json:"id"`
-	Icone       string `json:"icone"`
-	Titulo      string `json:"titulo"`
-	Descricao   string `json:"descricao"`
-	Prompt      string `json:"prompt"`
+	ID        string `json:"id"`
+	Icone     string `json:"icone"`
+	Titulo    string `json:"titulo"`
+	Descricao string `json:"descricao"`
+	Prompt    string `json:"prompt"`
 }
 
 // SugestoesPorIdioma retorna as sugestões localizadas.
