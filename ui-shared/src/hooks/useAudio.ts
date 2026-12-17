@@ -1,5 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
 import { transcreverAudio } from '../api/api';
+import { useAppStore } from '../store/useAppStore';
+import { traduz } from '../i18n';
 
 export type EstadoAudio = 'parado' | 'gravando' | 'transcrevendo';
 
@@ -14,7 +16,7 @@ export function useAudio(onTexto: (texto: string) => void, onErro: (msg: string)
 
   const iniciar = useCallback(async () => {
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
-      onErro('Seu navegador não permite gravar áudio aqui.');
+      onErro(traduz(useAppStore.getState().idioma, 'erro.audio.navegador'));
       return;
     }
     try {
@@ -41,7 +43,7 @@ export function useAudio(onTexto: (texto: string) => void, onErro: (msg: string)
       rec.start();
       setEstado('gravando');
     } catch {
-      onErro('Não consegui acessar o microfone. Verifique a permissão do navegador.');
+      onErro(traduz(useAppStore.getState().idioma, 'erro.microfone'));
       setEstado('parado');
     }
   }, [onTexto, onErro]);

@@ -22,6 +22,12 @@ var faixasBloqueadas = func() []netip.Prefix {
 		"169.254.0.0/16", "172.16.0.0/12", "192.0.0.0/24", "192.168.0.0/16",
 		"198.18.0.0/15", "224.0.0.0/4", "240.0.0.0/4",
 		"::/128", "::1/128", "fc00::/7", "fe80::/10", "ff00::/8", "64:ff9b::/96",
+		"::/96",          // IPv4-compatível (obsoleto): ::a.b.c.d
+		"64:ff9b:1::/48", // NAT64 local
+		"2001::/32",      // Teredo
+		"2001:db8::/32",  // documentação
+		"100::/64",       // descarte
+		"2002::/16",      // 6to4 (embute um IPv4)
 	} {
 		out = append(out, netip.MustParsePrefix(s))
 	}

@@ -12,7 +12,7 @@ interface Resposta {
   erro?: string;
 }
 
-/** Teste cego entre modelos (ideia do Odysseus): nomes só aparecem depois do voto. */
+/** Comparação anônima entre modelos (ideia do Odysseus): nomes só aparecem depois do voto. */
 export function Comparar({ aberto, onFechar }: { aberto: boolean; onFechar: () => void }) {
   const t = useT();
   const anunciar = useAppStore((s) => s.anunciar);
@@ -24,6 +24,7 @@ export function Comparar({ aberto, onFechar }: { aberto: boolean; onFechar: () =
   const [placar, setPlacar] = useState<Placar[]>([]);
   const [erro, setErro] = useState('');
   const cancelar = useRef<(() => void) | null>(null);
+  const reveladoRef = useRef<HTMLHeadingElement>(null);
   const idCampo = useId();
 
   useEffect(() => {
@@ -70,6 +71,8 @@ export function Comparar({ aberto, onFechar }: { aberto: boolean; onFechar: () =
     try {
       const r = await votar(id, rotulo);
       setRevelacao(r.revelacao);
+      // Os botões de voto somem: o foco vai para o aviso de nomes revelados.
+      setTimeout(() => reveladoRef.current?.focus(), 0);
       anunciar(Object.entries(r.revelacao).map(([k, v]) => t('comparar.revelacao', { rotulo: k, nome: v })).join('. '));
       buscarPlacar().then(setPlacar).catch(() => undefined);
     } catch (e) {
@@ -95,10 +98,13 @@ export function Comparar({ aberto, onFechar }: { aberto: boolean; onFechar: () =
       </form>
       {erro && <p role="alert" className="mt-2 text-perigo">{erro}</p>}
 
+      {revelacao && (
+        <h3 ref={reveladoRef} tabIndex={-1} className="mt-4 font-bold">{t('comparar.revelado')}</h3>
+      )}
       {rotulos.length > 0 && (
         <div className="mt-4 grid gap-3 md:grid-cols-3" aria-busy={rodando}>
           {rotulos.map((r) => (
-            <section key={r} aria-label={t('comparar.resposta', { rotulo: r })} className="flex flex-col rounded-xl border-2 border-borda-suave p-3">
+            <section key={r} aria-label={t('comparar.resposta', { rotulo: r })} className="flex flex-col rounded-xl border-2 border-borda p-3">
               <h3 className="font-bold">
                 {t('comparar.resposta', { rotulo: r })}
                 {revelacao?.[r] && <span className="ml-2 font-normal text-texto-suave">— {revelacao[r]}</span>}

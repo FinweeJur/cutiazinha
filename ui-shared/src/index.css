@@ -117,7 +117,7 @@ html[data-tema='alto-contraste'] {
 }
 
 html {
-  font-size: calc(16px * var(--escala-fonte, 1));
+  font-size: calc(100% * var(--escala-fonte, 1));
   line-height: var(--entrelinha, 1.5);
   font-family: system-ui, 'Segoe UI', Roboto, 'Noto Sans', Arial, sans-serif;
   background: var(--fundo);

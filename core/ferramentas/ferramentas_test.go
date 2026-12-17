@@ -2,6 +2,7 @@ package ferramentas
 
 import (
 	"context"
+	"cutiazinha/core/interfaces"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -89,5 +90,18 @@ func TestRegistroOrdenado(t *testing.T) {
 		if !json.Valid(def.Parametros) {
 			t.Errorf("schema inválido em %s", def.Nome)
 		}
+	}
+}
+
+func TestRegistroNaoSobrescreve(t *testing.T) {
+	r := NovoRegistro()
+	if !r.Adiciona(Simples{D: interfaces.DefFerramenta{Nome: "x"}}) {
+		t.Fatal("primeira deveria entrar")
+	}
+	if r.Adiciona(Simples{D: interfaces.DefFerramenta{Nome: "x"}, Sens: true}) {
+		t.Fatal("segunda com o mesmo nome não pode substituir a primeira")
+	}
+	if f, _ := r.Pega("x"); f.Sensivel() {
+		t.Fatal("a ferramenta original foi trocada")
 	}
 }

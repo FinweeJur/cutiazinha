@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  go:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Testes (race + cobertura)
+        run: make go-teste
+      - name: Fuzz curto
+        run: make go-fuzz
+      - name: Análise estática (vet, staticcheck, gosec)
+        run: make go-estatica
+      - name: Vulnerabilidades conhecidas
+        run: make vuln
+      - name: Sondagem de segurança
+        run: make sondagem
+
+  ui:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: ui-shared/package-lock.json
+      - run: npm ci
+        working-directory: ui-shared
+      - name: Tipos, lint e testes de unidade
+        run: make ui-teste
+      - name: Playwright (Chromium)
+        working-directory: ui-shared
+        run: npx --yes playwright@1 install --with-deps chromium && npm i --no-save playwright@1
+      - name: E2E + axe (acessibilidade)
+        run: make e2e

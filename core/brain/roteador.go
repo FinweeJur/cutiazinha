@@ -59,6 +59,23 @@ func (r *RoteadorTarefas) Provedor(nome string) interfaces.ILLM {
 	return nil
 }
 
+// Permitido diz se o provedor pode ser usado no modo atual
+// (no modo local, só provedores locais).
+func (r *RoteadorTarefas) Permitido(p interfaces.ILLM) bool {
+	return r.Modo != ModoLocal || EhLocal(p)
+}
+
+// Disponiveis lista os provedores que o modo atual permite.
+func (r *RoteadorTarefas) Disponiveis() []interfaces.ILLM {
+	var out []interfaces.ILLM
+	for _, p := range r.Todos {
+		if r.Permitido(p) {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
 // CompletaStream encaminha a requisição para o provedor escolhido,
 // com fallback automático para a cadeia de reserva.
 func (r *RoteadorTarefas) CompletaStream(ctx context.Context, req interfaces.RequisicaoChat, cb interfaces.RespostaStreaming) error {
@@ -67,7 +84,11 @@ func (r *RoteadorTarefas) CompletaStream(ctx context.Context, req interfaces.Req
 	}
 	var principal interfaces.ILLM
 	if req.Provedor != "" {
-		principal = r.Provedor(req.Provedor)
+		// Um provedor forçado (por preset ou pela UI) também respeita o modo:
+		// em "Sempre no computador", nunca vai para a nuvem.
+		if p := r.Provedor(req.Provedor); p != nil && r.Permitido(p) {
+			principal = p
+		}
 	}
 	if principal == nil {
 		principal = r.escolherProvedor(req)

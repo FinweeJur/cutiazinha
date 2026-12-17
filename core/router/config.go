@@ -122,6 +122,19 @@ func (s *Servidor) salvarConfig(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// Trocar o endereço de um servidor que tem chave sem mandar a chave de
+	// novo apaga a chave salva: assim ninguém desvia uma chave mascarada
+	// para outro servidor só mudando a URL.
+	for urlChave, chaveSecreta := range map[string]string{"generico_base_url": "generico_api_key"} {
+		novaURL, mudouURL := body[urlChave]
+		novaChave, mandouChave := body[chaveSecreta]
+		if !mudouURL || (mandouChave && !seguranca.EMascara(novaChave)) {
+			continue
+		}
+		if atual, _ := s.storage.PegaConfig(urlChave); atual != strings.TrimSpace(novaURL) {
+			body[chaveSecreta] = ""
+		}
+	}
 	for chave, valor := range body {
 		if seguranca.ChaveSecreta(chave) && seguranca.EMascara(valor) {
 			continue // a UI devolveu a máscara: segredo não mudou

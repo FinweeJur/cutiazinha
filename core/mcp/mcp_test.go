@@ -99,3 +99,10 @@ func TestNomeFerramenta(t *testing.T) {
 		t.Fatal("nome longo demais")
 	}
 }
+
+func TestNomeServidorSemSublinhado(t *testing.T) {
+	s := Servidor{Nome: "a_b", Tipo: "http", URL: "https://exemplo.org/mcp"}
+	if err := s.Valida(); err == nil {
+		t.Fatal(`"_" no nome do servidor deveria ser recusado (colisão de nomes de ferramenta)`)
+	}
+}

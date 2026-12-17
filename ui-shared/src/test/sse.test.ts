@@ -44,3 +44,28 @@ describe('lerSSE', () => {
     expect((eventos[0].dados as { texto: string }).texto).toContain('event: fim');
   });
 });
+
+describe('lerSSE com pedaços aleatórios', () => {
+  it('dá os mesmos eventos em qualquer partição (inclusive no meio de UTF-8 e de \\r\\n)', async () => {
+    const texto = 'event: delta\r\ndata: {"texto":"ação 🦝 ok"}\r\n\r\nevent: fim\ndata: {"conversa_id":"x"}\n\n';
+    const bytes = new TextEncoder().encode(texto);
+    const esperado: EventoSSE[] = [];
+    await lerSSE(new ReadableStream({ start(c) { c.enqueue(bytes); c.close(); } }), (e) => esperado.push(e));
+    for (let rodada = 0; rodada < 50; rodada++) {
+      const partes: Uint8Array[] = [];
+      let i = 0;
+      while (i < bytes.length) {
+        const n = 1 + Math.floor(Math.random() * 7);
+        partes.push(bytes.slice(i, i + n));
+        i += n;
+      }
+      const obtido: EventoSSE[] = [];
+      await lerSSE(
+        new ReadableStream({ start(c) { partes.forEach((p) => c.enqueue(p)); c.close(); } }),
+        (e) => obtido.push(e),
+      );
+      expect(obtido).toEqual(esperado);
+    }
+    expect(esperado).toHaveLength(2);
+  });
+});

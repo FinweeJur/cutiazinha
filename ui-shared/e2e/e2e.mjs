@@ -79,13 +79,18 @@ let logCore = '';
 core.stdout.on('data', (d) => (logCore += d));
 core.stderr.on('data', (d) => (logCore += d));
 
-for (let i = 0; i < 100; i++) {
+let subiu = false;
+for (let i = 0; i < 100 && !subiu; i++) {
   try {
-    if ((await fetch(`${base}/api/health`)).ok) break;
+    subiu = (await fetch(`${base}/api/health`)).ok;
   } catch {
     /* ainda subindo */
   }
-  await new Promise((r) => setTimeout(r, 100));
+  if (!subiu) await new Promise((r) => setTimeout(r, 100));
+}
+if (!subiu) {
+  core.kill('SIGTERM');
+  throw new Error(`o core não subiu em 10 s:\n${logCore}`);
 }
 
 const navegador = await chromium.launch();
@@ -191,7 +196,7 @@ try {
       if (i > 0) await page.keyboard.press('ArrowRight');
       const sel = await dialogo.getByRole('tab', { name: abas[i] }).getAttribute('aria-selected');
       confere(sel === 'true', `aba ${abas[i]} não selecionada`);
-      await page.waitForTimeout(150);
+      await dialogo.getByRole('tabpanel').waitFor();
       await axe(page, '[role="dialog"]', `config/${abas[i]}`);
       if (abas[i] === 'Acessibilidade') await captura(page, 'config-acessibilidade');
     }
@@ -241,6 +246,16 @@ try {
     await abrir.click();
     const nav = cel.getByRole('navigation', { name: 'Conversas' });
     await nav.waitFor();
+    // Foco preso no menu sobreposto: Tab não sai dele.
+    for (let i = 0; i < 6; i++) await cel.keyboard.press('Tab');
+    const dentro = await cel.evaluate(() => !!document.activeElement?.closest('#menu-conversas'));
+    confere(dentro, 'foco escapou do menu sobreposto');
+    // Esc fecha e o foco volta ao botão do menu.
+    await cel.keyboard.press('Escape');
+    await nav.waitFor({ state: 'detached' });
+    const foco = await cel.evaluate(() => document.activeElement?.getAttribute('aria-label'));
+    confere(foco === 'Abrir menu de conversas', `foco depois de fechar: ${foco}`);
+    await abrir.click();
     await nav.getByRole('button', { name: 'Fechar menu de conversas' }).click();
     await nav.waitFor({ state: 'detached' });
     await cel.getByRole('textbox', { name: 'Mensagem para a Cutiazinha' }).waitFor();
@@ -249,10 +264,10 @@ try {
     await cel.close();
   });
 
-  await caso('comparar às cegas: duas respostas, voto revela os nomes', async () => {
+  await caso('comparar sem ver os nomes: duas respostas, voto revela os nomes', async () => {
     await page.evaluate(() => (document.documentElement.dataset.tema = 'claro'));
     await page.getByRole('button', { name: 'Comparar modelos' }).click();
-    const d = page.getByRole('dialog', { name: 'Comparar modelos às cegas' });
+    const d = page.getByRole('dialog', { name: 'Comparar modelos sem ver os nomes' });
     await d.getByLabel('Pergunta para comparar').fill('Diga oi');
     await d.getByRole('button', { name: 'Comparar', exact: true }).click();
     await d.getByRole('button', { name: 'Votar na resposta A' }).waitFor();
@@ -262,6 +277,17 @@ try {
     await d.getByText(/— Demo (local|remoto)/).first().waitFor();
     await d.getByRole('heading', { name: 'Placar' }).waitFor();
     await page.keyboard.press('Escape');
+  });
+
+  await caso('atalhos globais não agem por trás de um diálogo aberto', async () => {
+    await page.keyboard.press('Control+,');
+    const d = page.getByRole('dialog', { name: 'Configurações' });
+    await d.waitFor();
+    await page.keyboard.press('Control+/');
+    const dentro = await page.evaluate(() => !!document.activeElement?.closest('[role="dialog"]'));
+    confere(dentro, 'Ctrl+/ tirou o foco do diálogo');
+    await page.keyboard.press('Escape');
+    await d.waitFor({ state: 'detached' });
   });
 
   await caso('atalho "?" abre a ajuda de atalhos', async () => {

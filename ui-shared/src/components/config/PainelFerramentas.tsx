@@ -46,14 +46,14 @@ export function PainelFerramentas({ rascunho, mudar }: Props) {
       setServidores((l) => [...l.filter((x) => x.nome !== s.nome), s]);
       setNovo(vazio);
       setArgs('');
-      avisar(`${s.nome}: ok.`);
+      avisar(t('config.mcp.salvo', { nome: s.nome }));
     } catch (e) {
       avisar((e as Error).message);
     }
   };
 
   const testar = async (nome: string) => {
-    avisar('…');
+    avisar(t('config.mcp.testando', { nome }));
     try {
       const r = await testarMCP(nome);
       avisar(t('config.mcp.ok', { nome, n: r.ferramentas.length }));
@@ -79,7 +79,7 @@ export function PainelFerramentas({ rascunho, mudar }: Props) {
         onMudar={(v) => mudar('busca_web_ativa', v ? '1' : '0')} ajuda={t('config.busca.ajuda')} />
       <CampoSelect rotulo={t('config.busca.provedor')} valor={rascunho.busca_provedor || 'duckduckgo'}
         onMudar={(v) => mudar('busca_provedor', v)}
-        opcoes={[{ valor: 'duckduckgo', rotulo: 'DuckDuckGo (sem chave)' }, { valor: 'searxng', rotulo: 'SearXNG (livre, pode ser sua)' }]} />
+        opcoes={[{ valor: 'duckduckgo', rotulo: t('config.busca.ddg') }, { valor: 'searxng', rotulo: t('config.busca.searxng') }]} />
       {rascunho.busca_provedor === 'searxng' && (
         <CampoTexto rotulo={t('config.searxng')} valor={rascunho.searxng_url ?? ''} tipo="url"
           placeholder="http://localhost:8888" onMudar={(v) => mudar('searxng_url', v)} />
@@ -105,7 +105,7 @@ export function PainelFerramentas({ rascunho, mudar }: Props) {
             {servidores.map((s) => (
               <li key={s.nome} className="flex flex-wrap items-center gap-2 rounded-lg border border-borda-suave p-2">
                 <span className="flex-1 font-bold">
-                  {s.nome} <span className="font-normal text-texto-suave">({s.tipo}{s.confiavel ? ', confiável' : ''}{s.ativo ? '' : ', inativo'})</span>
+                  {s.nome} <span className="font-normal text-texto-suave">({s.tipo}{s.confiavel ? `, ${t('config.mcp.estado.confiavel')}` : ''}{s.ativo ? '' : `, ${t('config.mcp.estado.inativo')}`})</span>
                 </span>
                 <button type="button" className={botaoSecundario} onClick={() => testar(s.nome)}>{t('config.mcp.testar', { nome: s.nome })}</button>
                 <button type="button" className={botaoSecundario} onClick={() => remover(s.nome)}>{t('config.mcp.remover', { nome: s.nome })}</button>
@@ -116,7 +116,7 @@ export function PainelFerramentas({ rascunho, mudar }: Props) {
         <h3 className="mb-2 font-bold">{t('config.mcp.adicionar')}</h3>
         <CampoTexto rotulo={t('config.mcp.nome')} valor={novo.nome} onMudar={(v) => setNovo({ ...novo, nome: v })} placeholder="arquivos" />
         <CampoSelect rotulo={t('config.mcp.tipo')} valor={novo.tipo} onMudar={(v) => setNovo({ ...novo, tipo: v as ServidorMCP['tipo'] })}
-          opcoes={[{ valor: 'stdio', rotulo: 'stdio (programa local)' }, { valor: 'http', rotulo: 'HTTP (Streamable)' }]} />
+          opcoes={[{ valor: 'stdio', rotulo: t('config.mcp.tipo.stdio') }, { valor: 'http', rotulo: t('config.mcp.tipo.http') }]} />
         {novo.tipo === 'stdio' ? (
           <>
             <CampoTexto rotulo={t('config.mcp.comando')} valor={novo.comando ?? ''} onMudar={(v) => setNovo({ ...novo, comando: v })} />

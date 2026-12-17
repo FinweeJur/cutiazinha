@@ -6,6 +6,16 @@ import type { Anexo, Mensagem, PedidoAprovacao, StatusFerramenta, Uso } from '..
 import type { EventoSSE } from '../api/sse';
 
 let contador = 0;
+
+/** Até ~600 caracteres, cortando no fim de uma frase ou palavra. */
+export function trechoParaAnuncio(texto: string, max = 600): string {
+  if (texto.length <= max) return texto;
+  const corte = texto.slice(0, max);
+  const fimFrase = Math.max(corte.lastIndexOf('. '), corte.lastIndexOf('! '), corte.lastIndexOf('? '));
+  if (fimFrase > max / 2) return corte.slice(0, fimFrase + 1);
+  const espaco = corte.lastIndexOf(' ');
+  return (espaco > 0 ? corte.slice(0, espaco) : corte) + '…';
+}
 export const novoId = () => `${Date.now().toString(36)}-${(contador++).toString(36)}`;
 
 /** Converte o histórico local no formato que o core espera. */
@@ -37,6 +47,8 @@ export function useChat() {
     st.anunciar(t('status.respondendo'));
     textoRef.current = '';
     let falhou = false;
+    // O core manda o uso ACUMULADO desta resposta: somamos à base da conversa.
+    const usoBase = { ...st.uso };
 
     const onEvento = ({ tipo, dados }: EventoSSE) => {
       const s = useAppStore.getState();
@@ -54,7 +66,7 @@ export function useChat() {
           break;
         case 'uso': {
           const u = d as unknown as Uso;
-          s.setUso({ entrada: s.uso.entrada + (u.entrada ?? 0), saida: s.uso.saida + (u.saida ?? 0) });
+          s.setUso({ entrada: usoBase.entrada + (u.entrada ?? 0), saida: usoBase.saida + (u.saida ?? 0) });
           break;
         }
         case 'aviso':
@@ -75,8 +87,8 @@ export function useChat() {
           break;
         case 'erro':
           falhou = true;
+          // O balão mostra o erro com role="alert": não anunciamos duas vezes.
           s.atualizaUltima((m) => ({ ...m, erro: String(d.mensagem ?? t('erro.generico')) }));
-          s.anunciar(t('status.erro', { erro: String(d.mensagem ?? '') }));
           break;
         case 'fim':
           if (typeof d.conversa_id === 'string') s.setConversaAtual(d.conversa_id);
@@ -95,7 +107,6 @@ export function useChat() {
       (msg) => {
         falhou = true;
         useAppStore.getState().atualizaUltima((m) => ({ ...m, erro: msg || t('erro.generico') }));
-        useAppStore.getState().anunciar(t('status.erro', { erro: msg }));
       },
       () => {
         const s = useAppStore.getState();
@@ -103,8 +114,9 @@ export function useChat() {
         s.setAprovacao(null);
         cancelarRef.current = null;
         if (!falhou) {
-          // Anuncia a resposta completa UMA vez (não token a token).
-          s.anunciar(`${t('status.respondeu')} ${textoRef.current.slice(0, 600)}`);
+          // Anuncia a resposta UMA vez (não token a token). Com a leitura
+          // automática ligada, a voz já lê tudo: anunciamos só que ficou pronta.
+          s.anunciar(s.prefs.lerAuto ? t('status.respondeu') : `${t('status.respondeu')} ${trechoParaAnuncio(textoRef.current)}`);
         }
         listarConversas().then(s.setConversas).catch(() => undefined);
       },

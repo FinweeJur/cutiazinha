@@ -21,9 +21,12 @@ import (
 
 // Limites do chat.
 const (
-	limiteCorpoChat   = 4 << 20 // 4 MB de histórico por requisição
-	maxMensagensChat  = 200
-	tempoAprovacao    = 2 * time.Minute
+	limiteCorpoChat  = 4 << 20 // 4 MB de histórico por requisição
+	maxMensagensChat = 200
+	tempoAprovacao   = 5 * time.Minute
+	// Argumentos maiores que isso não cabem numa revisão humana honesta:
+	// a ferramenta é negada em vez de mostrar só um pedaço.
+	maxArgsAprovacao  = 16 << 10
 	maxTituloConversa = 60
 )
 
@@ -112,7 +115,9 @@ func (s *Servidor) montaFerramentas(configs map[string]string) *ferramentas.Regi
 	if configs["ferramentas_ativas"] == "0" {
 		return reg
 	}
-	if configs["busca_web_ativa"] == "1" {
+	// No modo "Sempre no computador", a busca web fica desligada: a consulta
+	// sairia da máquina. (Servidores MCP seguem a escolha da pessoa e pedem aprovação.)
+	if configs["busca_web_ativa"] == "1" && configs["roteamento_modo"] != "local" {
 		reg.Adiciona(ferramentas.Busca{Provedor: configs["busca_provedor"], SearxngURL: configs["searxng_url"]})
 		reg.Adiciona(ferramentas.LerPagina{})
 	}
@@ -199,7 +204,7 @@ func (s *Servidor) chatStream(w http.ResponseWriter, r *http.Request) {
 
 	ro := s.roteador.Load()
 	if ro == nil || len(ro.Todos) == 0 {
-		_ = sse.Envia("erro", map[string]string{"mensagem": "Nenhum provedor de IA está configurado. Abra as Configurações para escolher um."})
+		_ = sse.Envia("erro", map[string]string{"mensagem": msgSemProvedor})
 		return
 	}
 
@@ -281,8 +286,8 @@ func (s *Servidor) pedeAprovacao(ctx context.Context, sse *escritorSSE, f ferram
 	defer s.aprovacoes.Delete(id)
 
 	args := ch.Argumentos
-	if len(args) > 2000 {
-		args = args[:2000] + "…"
+	if len(args) > maxArgsAprovacao {
+		return false, fmt.Errorf("os dados da ferramenta são grandes demais para revisar (%d KB); por segurança, ela não foi usada", len(args)>>10)
 	}
 	if err := sse.Envia("aprovacao", map[string]any{
 		"id":         id,

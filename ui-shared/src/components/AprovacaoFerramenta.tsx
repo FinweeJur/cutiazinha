@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { responderAprovacao } from '../api/api';
 import { useAppStore } from '../store/useAppStore';
 import { useT } from '../i18n';
@@ -11,6 +11,21 @@ export function AprovacaoFerramenta() {
   const t = useT();
   const idDesc = useId();
   const [enviando, setEnviando] = useState(false);
+  const anunciar = useAppStore((s) => s.anunciar);
+
+  // Aviso 30 s antes de expirar e explicação quando expira (WCAG 2.2.1).
+  useEffect(() => {
+    if (!pedido) return;
+    const avisos: number[] = [];
+    if (pedido.prazo > 45) {
+      avisos.push(window.setTimeout(() => anunciar(t('aprovacao.aviso.tempo', { nome: pedido.ferramenta })), (pedido.prazo - 30) * 1000));
+    }
+    avisos.push(window.setTimeout(() => {
+      anunciar(t('aprovacao.expirou', { nome: pedido.ferramenta }));
+      setAprovacao(null);
+    }, pedido.prazo * 1000));
+    return () => avisos.forEach((a) => window.clearTimeout(a));
+  }, [pedido, anunciar, setAprovacao, t]);
 
   if (!pedido) return null;
 
@@ -50,7 +65,7 @@ export function AprovacaoFerramenta() {
       <p id={idDesc}>{t('aprovacao.texto', { nome: pedido.ferramenta })}</p>
       {pedido.descricao && (
         <>
-          <h3 className="mt-3 font-bold">{t('aprovacao.descricao')}</h3>
+          <h3 className="mt-3 font-bold">{t('aprovacao.descricao.servidor')}</h3>
           <p className="text-texto-suave">{pedido.descricao}</p>
         </>
       )}

@@ -47,11 +47,14 @@ export function PainelAcessibilidade({ rascunho, mudar }: Props) {
       <div className="mb-4">
         <label htmlFor={idVel} className="font-bold">{t('a11y.tts.velocidade')}: {prefs.ttsVelocidade.toFixed(1)}×</label>
         <input id={idVel} type="range" min={0.5} max={2} step={0.1} value={prefs.ttsVelocidade}
-          aria-valuetext={`${prefs.ttsVelocidade.toFixed(1)} vezes`} onChange={(e) => salvar({ ttsVelocidade: Number(e.target.value) })}
+          aria-valuetext={t('a11y.tts.valor', { v: prefs.ttsVelocidade.toFixed(1) })} onChange={(e) => salvar({ ttsVelocidade: Number(e.target.value) })}
           className="alvo mt-1 w-full accent-[var(--primaria)]" />
       </div>
 
       <CampoMarcar rotulo={t('a11y.ler.auto')} marcado={prefs.lerAuto} onMudar={(v) => salvar({ lerAuto: v })} />
+
+      <CampoMarcar rotulo={t('a11y.atalhos.simples')} marcado={prefs.atalhosSimples}
+        onMudar={(v) => salvar({ atalhosSimples: v })} ajuda={t('a11y.atalhos.simples.ajuda')} />
 
       <CampoMarcar rotulo={t('config.linguagem.simples')} marcado={rascunho.linguagem_simples === '1'}
         onMudar={(v) => mudar('linguagem_simples', v ? '1' : '0')} ajuda={t('config.linguagem.simples.ajuda')} />

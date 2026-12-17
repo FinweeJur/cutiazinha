@@ -47,7 +47,7 @@ func NovoArmazenamentoLocal(caminho string, opcoes ...Opcao) (*ArmazenamentoLoca
 		if f, err := os.OpenFile(caminho, os.O_CREATE|os.O_RDWR, 0o600); err == nil { // #nosec G304 -- caminho do banco vem da configuração local
 			_ = f.Close()
 		}
-		dsn = "file:" + caminho + "?_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)"
+		dsn = "file:" + caminho + "?_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=secure_delete(1)"
 	}
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
@@ -81,7 +81,76 @@ func (a *ArmazenamentoLocal) Inicializa() error {
 	if err := aplicaMigracoes(a.db); err != nil {
 		return err
 	}
-	return a.migraSegredosEmTextoPuro()
+	if err := a.migraSegredosEmTextoPuro(); err != nil {
+		return err
+	}
+	return a.migraHistoricoEmTextoPuro()
+}
+
+// migraHistoricoEmTextoPuro cifra títulos e mensagens antigos que estão em
+// texto puro (bancos de antes da criptografia), se a cifra do histórico
+// estiver ligada. Roda numa transação; secure_delete apaga as páginas antigas.
+func (a *ArmazenamentoLocal) migraHistoricoEmTextoPuro() error {
+	if a.cifra == nil || !a.historicoCifrado() {
+		return nil
+	}
+	type linha struct {
+		id    any
+		valor string
+	}
+	coleta := func(consulta string) ([]linha, error) {
+		rows, err := a.db.Query(consulta)
+		if err != nil {
+			return nil, err
+		}
+		defer func() { _ = rows.Close() }()
+		var out []linha
+		for rows.Next() {
+			var l linha
+			if err := rows.Scan(&l.id, &l.valor); err != nil {
+				return nil, err
+			}
+			if l.valor != "" && !seguranca.EstaCifrado(l.valor) {
+				out = append(out, l)
+			}
+		}
+		return out, rows.Err()
+	}
+	titulos, err := coleta(`SELECT id, titulo FROM conversas`)
+	if err != nil {
+		return err
+	}
+	msgs, err := coleta(`SELECT id, conteudo FROM mensagens`)
+	if err != nil {
+		return err
+	}
+	if len(titulos) == 0 && len(msgs) == 0 {
+		return nil
+	}
+	tx, err := a.db.Begin()
+	if err != nil {
+		return err
+	}
+	for _, grupo := range []struct {
+		sql    string
+		linhas []linha
+	}{
+		{`UPDATE conversas SET titulo = ? WHERE id = ?`, titulos},
+		{`UPDATE mensagens SET conteudo = ? WHERE id = ?`, msgs},
+	} {
+		for _, l := range grupo.linhas {
+			c, err := a.cifrar(l.valor)
+			if err != nil {
+				_ = tx.Rollback()
+				return err
+			}
+			if _, err := tx.Exec(grupo.sql, c, l.id); err != nil {
+				_ = tx.Rollback()
+				return err
+			}
+		}
+	}
+	return tx.Commit()
 }
 
 // --- cifra auxiliar ---------------------------------------------------------

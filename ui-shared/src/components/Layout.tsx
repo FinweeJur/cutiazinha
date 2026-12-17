@@ -33,10 +33,11 @@ export function Layout() {
   const setSidebarAberto = useAppStore((s) => s.setSidebarAberto);
   const tema = useAppStore((s) => s.prefs.tema);
   const novaConversa = useAppStore((s) => s.novaConversa);
-  const estaEnviando = useAppStore((s) => s.estaEnviando);
   const erroConexao = useAppStore((s) => s.erroConexao);
   const vlibras = useAppStore((s) => s.config.vlibras_ativo === '1');
   const anunciar = useAppStore((s) => s.anunciar);
+  const atalhosSimples = useAppStore((s) => s.prefs.atalhosSimples);
+  const menuRef = useRef<HTMLButtonElement>(null);
 
   const [configAberta, setConfigAberta] = useState(false);
   const [compararAberto, setCompararAberto] = useState(false);
@@ -74,6 +75,8 @@ export function Layout() {
   useEffect(() => {
     const onTecla = (e: KeyboardEvent) => {
       const ctrl = e.ctrlKey || e.metaKey;
+      // Com um diálogo aberto, os atalhos globais não agem por trás dele.
+      if (algumModal || useAppStore.getState().aprovacao) return;
       if (ctrl && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         nova();
@@ -83,26 +86,27 @@ export function Layout() {
       } else if (ctrl && e.key === ',') {
         e.preventDefault();
         setConfigAberta(true);
-      } else if (e.key === 'Escape' && !algumModal && useAppStore.getState().estaEnviando) {
+      } else if (e.key === 'Escape' && useAppStore.getState().estaEnviando) {
         parar();
-      } else if (e.key === '?' && !ctrl && !campoDeTexto(e.target) && !algumModal) {
+      } else if (e.key === '?' && !ctrl && atalhosSimples && !campoDeTexto(e.target)) {
         e.preventDefault();
         setAtalhosAbertos(true);
       }
     };
     window.addEventListener('keydown', onTecla);
     return () => window.removeEventListener('keydown', onTecla);
-  }, [nova, parar, algumModal]);
+  }, [nova, parar, algumModal, atalhosSimples]);
 
   const botaoTopo = 'alvo flex items-center justify-center rounded-lg text-xl hover:bg-superficie-2';
 
   return (
     <div className="flex h-screen flex-col bg-fundo text-texto">
       <a href="#conteudo" className="pular-link">{t('pular.conteudo')}</a>
+      <a href="#campo-mensagem" className="pular-link" onClick={(e) => { e.preventDefault(); entradaRef.current?.focar(); }}>{t('pular.mensagem')}</a>
       <Anunciador />
 
       <header className="flex flex-wrap items-center gap-1 border-b border-borda-suave bg-superficie px-2 py-1">
-        <button type="button" className={botaoTopo} onClick={() => setSidebarAberto(!sidebarAberto)}
+        <button ref={menuRef} type="button" className={botaoTopo} onClick={() => setSidebarAberto(!sidebarAberto)}
           aria-expanded={sidebarAberto} aria-controls="menu-conversas"
           aria-label={sidebarAberto ? t('menu.fechar') : t('menu.abrir')} title={sidebarAberto ? t('menu.fechar') : t('menu.abrir')}>
           <span aria-hidden="true">☰</span>
@@ -132,8 +136,8 @@ export function Layout() {
       )}
 
       <div className="flex min-h-0 flex-1">
-        <Sidebar onNova={nova} onAbrir={abrirConversa} />
-        <main id="conteudo" ref={mainRef} tabIndex={-1} aria-busy={estaEnviando} className="flex min-w-0 flex-1 flex-col focus:outline-none">
+        <Sidebar onNova={nova} onAbrir={abrirConversa} onFechar={() => { setSidebarAberto(false); menuRef.current?.focus(); }} />
+        <main id="conteudo" ref={mainRef} tabIndex={-1} className="flex min-w-0 flex-1 flex-col focus:outline-none">
           <h2 className="sr-only">{t('conversa.titulo.regiao')}</h2>
           <div className="flex-1 overflow-y-auto">
             <ChatArea onEscolherSugestao={(p) => entradaRef.current?.preencher(p)} />

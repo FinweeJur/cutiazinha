@@ -1,4 +1,5 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
+import { useFocusTrap } from '../a11y/useFocusTrap';
 import { apagarConversa, listarConversas, renomearConversa } from '../api/api';
 import { useAppStore } from '../store/useAppStore';
 import { useT } from '../i18n';
@@ -7,7 +8,24 @@ import type { Conversa } from '../types';
 interface Props {
   onNova: () => void;
   onAbrir: (id: string) => void;
+  onFechar: () => void;
 }
+
+/** true em telas estreitas (o menu vira painel sobreposto). */
+function useTelaEstreita() {
+  const consulta = '(max-width: 767px)';
+  const [estreita, setEstreita] = useState(() => typeof window !== 'undefined' && window.matchMedia?.(consulta).matches);
+  useEffect(() => {
+    const mq = window.matchMedia?.(consulta);
+    if (!mq) return;
+    const muda = () => setEstreita(mq.matches);
+    mq.addEventListener('change', muda);
+    return () => mq.removeEventListener('change', muda);
+  }, []);
+  return estreita;
+}
+
+const focaNovaConversa = () => document.getElementById('botao-nova-conversa')?.focus();
 
 function ItemConversa({ c, atual, onAbrir }: { c: Conversa; atual: boolean; onAbrir: (id: string) => void }) {
   const t = useT();
@@ -17,6 +35,13 @@ function ItemConversa({ c, atual, onAbrir }: { c: Conversa; atual: boolean; onAb
   const [modo, setModo] = useState<'ver' | 'renomear' | 'apagar'>('ver');
   const [titulo, setTitulo] = useState(c.titulo);
   const idCampo = useId();
+  const abrirRef = useRef<HTMLButtonElement>(null);
+  const modoAnterior = useRef(modo);
+  // Ao sair de "renomear" ou "apagar" (cancelando), o foco volta para a conversa.
+  useEffect(() => {
+    if (modoAnterior.current !== 'ver' && modo === 'ver') abrirRef.current?.focus();
+    modoAnterior.current = modo;
+  }, [modo]);
 
   const recarregar = () => listarConversas().then(setConversas).catch(() => undefined);
 
@@ -30,7 +55,8 @@ function ItemConversa({ c, atual, onAbrir }: { c: Conversa; atual: boolean; onAb
   const apagar = async () => {
     await apagarConversa(c.id).catch(() => undefined);
     if (atual) novaConversa();
-    anunciar(`${c.titulo}: apagada.`);
+    anunciar(t('conversa.apagada', { titulo: c.titulo }));
+    focaNovaConversa();
     recarregar();
   };
 
@@ -67,7 +93,7 @@ function ItemConversa({ c, atual, onAbrir }: { c: Conversa; atual: boolean; onAb
 
   return (
     <li className={`group flex items-center gap-1 rounded-lg ${atual ? 'bg-superficie-2 ring-2 ring-primaria' : ''}`}>
-      <button type="button" onClick={() => onAbrir(c.id)} aria-current={atual ? 'page' : undefined}
+      <button ref={abrirRef} type="button" onClick={() => onAbrir(c.id)} aria-current={atual ? 'page' : undefined}
         className="alvo min-w-0 flex-1 truncate rounded-lg px-2 text-left hover:bg-superficie-2">
         {c.titulo || t('conversa.nova')}
       </button>
@@ -83,29 +109,32 @@ function ItemConversa({ c, atual, onAbrir }: { c: Conversa; atual: boolean; onAb
   );
 }
 
-export function Sidebar({ onNova, onAbrir }: Props) {
+export function Sidebar({ onNova, onAbrir, onFechar }: Props) {
   const t = useT();
   const conversas = useAppStore((s) => s.conversas);
   const conversaAtual = useAppStore((s) => s.conversaAtual);
   const aberto = useAppStore((s) => s.sidebarAberto);
-  const setAberto = useAppStore((s) => s.setSidebarAberto);
+  const estreita = useTelaEstreita();
+  const navRef = useRef<HTMLElement>(null);
+  // No celular, o menu cobre a tela: vira um diálogo com foco preso e Esc.
+  useFocusTrap(navRef, aberto && estreita, onFechar);
 
   if (!aberto) return null;
 
   return (
     <>
-      <div className="fixed inset-0 z-30 bg-black/50 md:hidden" aria-hidden="true" onClick={() => setAberto(false)} />
-      <nav id="menu-conversas" aria-label={t('menu.conversas')}
+      <div className="fixed inset-0 z-30 bg-black/50 md:hidden" aria-hidden="true" onClick={onFechar} />
+      <nav id="menu-conversas" ref={navRef} aria-label={t('menu.conversas')}
         className="fixed inset-y-0 left-0 z-40 flex w-72 max-w-[85vw] flex-col border-r border-borda-suave bg-superficie md:static md:z-auto">
         <div className="flex items-center gap-2 border-b border-borda-suave p-3">
           <h2 className="flex-1 font-bold">{t('menu.conversas')}</h2>
-          <button type="button" onClick={() => setAberto(false)} className="alvo rounded-lg text-xl hover:bg-superficie-2 md:hidden"
+          <button type="button" onClick={onFechar} className="alvo rounded-lg text-xl hover:bg-superficie-2 md:hidden"
             aria-label={t('menu.fechar')}>
             <span aria-hidden="true">×</span>
           </button>
         </div>
         <div className="p-3">
-          <button type="button" onClick={onNova}
+          <button id="botao-nova-conversa" type="button" onClick={onNova}
             className="alvo w-full rounded-lg bg-primaria px-3 font-bold text-primaria-texto hover:bg-primaria-forte">
             <span aria-hidden="true">＋ </span>{t('conversa.nova')}
           </button>

@@ -39,7 +39,7 @@ func recuperaPanico(next http.Handler) http.Handler {
 					panic(v)
 				}
 				log.Printf("pânico em %q: %v\n%s", r.URL.Path, v, debug.Stack()) // #nosec G706 -- caminho entre aspas (%q)
-				http.Error(w, "erro interno", http.StatusInternalServerError)
+				http.Error(w, "algo não funcionou aqui dentro; tente de novo e, se continuar, reinicie o app", http.StatusInternalServerError)
 			}
 		}()
 		next.ServeHTTP(w, r)
@@ -120,11 +120,11 @@ func (s *Servidor) autenticacao(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
-		token := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
-		if !seguranca.TokensIguais(token, s.op.Token) {
+		token, temBearer := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+		if !temBearer || !seguranca.TokensIguais(token, s.op.Token) {
 			w.Header().Set("WWW-Authenticate", `Bearer realm="cutiazinha"`)
 			responderJSON(w, http.StatusUnauthorized, map[string]string{
-				"erro": "acesso não autorizado: token de sessão ausente ou inválido",
+				"erro": "não foi possível confirmar esta sessão: abra o endereço mostrado no terminal (com #token=) ou reinicie o app",
 			})
 			return
 		}

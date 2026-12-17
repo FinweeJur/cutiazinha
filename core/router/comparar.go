@@ -5,6 +5,7 @@ import (
 	"errors"
 	"math/big"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -13,7 +14,7 @@ import (
 	"cutiazinha/core/seguranca"
 )
 
-// comparacao guarda quem é quem no teste cego (A, B, C...).
+// comparacao guarda quem é quem na comparação anônima (A, B, C...).
 type comparacao struct {
 	participantes map[string]string // rótulo -> nome do provedor
 	criada        time.Time
@@ -59,21 +60,21 @@ func (s *Servidor) comparar(w http.ResponseWriter, r *http.Request) {
 	}
 	ro := s.roteador.Load()
 	if ro == nil {
-		responderErro(w, http.StatusServiceUnavailable, errors.New("nenhum provedor configurado"))
+		responderErro(w, http.StatusServiceUnavailable, errSemProvedor)
 		return
 	}
 	var escolhidos []interfaces.ILLM
 	if len(body.Provedores) > 0 {
 		for _, n := range body.Provedores {
-			if p := ro.Provedor(n); p != nil {
+			if p := ro.Provedor(n); p != nil && ro.Permitido(p) && !slices.Contains(escolhidos, p) {
 				escolhidos = append(escolhidos, p)
 			}
 		}
 	} else {
-		escolhidos = append(escolhidos, ro.Todos...)
+		escolhidos = append(escolhidos, ro.Disponiveis()...)
 	}
 	if len(escolhidos) < 2 {
-		responderErro(w, http.StatusBadRequest, errors.New("é preciso ter pelo menos 2 provedores configurados para comparar"))
+		responderErro(w, http.StatusBadRequest, errors.New("é preciso ter pelo menos 2 provedores disponíveis para comparar (no modo Sempre no computador, só os locais contam)"))
 		return
 	}
 	embaralha(escolhidos)
@@ -162,7 +163,7 @@ func (s *Servidor) votar(w http.ResponseWriter, r *http.Request) {
 	if body.Rotulo != "empate" {
 		nome, ok := comp.participantes[body.Rotulo]
 		if !ok {
-			responderErro(w, http.StatusBadRequest, errors.New("rótulo inválido"))
+			responderErro(w, http.StatusBadRequest, errors.New("não reconheci esse voto: escolha A, B, C ou empate"))
 			return
 		}
 		vencedor = nome

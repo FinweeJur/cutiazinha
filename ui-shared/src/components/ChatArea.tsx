@@ -16,8 +16,14 @@ export function ChatArea({ onEscolherSugestao }: { onEscolherSugestao: (p: strin
   const fimRef = useRef<HTMLDivElement>(null);
   const ultimaLida = useRef<string | null>(null);
 
+  // Só acompanha o fim se a pessoa já estiver perto dele: quem subiu para
+  // reler (ou usa lupa) não é puxado de volta a cada pedaço da resposta.
   useEffect(() => {
-    fimRef.current?.scrollIntoView({ block: 'end' });
+    const fim = fimRef.current;
+    const rolagem = fim?.closest('.overflow-y-auto');
+    if (!fim || !rolagem) return;
+    const distancia = rolagem.scrollHeight - rolagem.scrollTop - rolagem.clientHeight;
+    if (distancia < 160) fim.scrollIntoView({ block: 'end' });
   }, [mensagens]);
 
   // Leitura automática da resposta pronta (opcional).

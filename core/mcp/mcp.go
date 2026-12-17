@@ -39,7 +39,9 @@ type Servidor struct {
 	Ativo     bool              `json:"ativo"`
 }
 
-var reNome = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,32}$`)
+// Sem "_" no nome do servidor: ele separa servidor e ferramenta em
+// mcp_<servidor>_<ferramenta> e evita colisões como ("a","b_c") e ("a_b","c").
+var reNome = regexp.MustCompile(`^[a-zA-Z0-9-]{1,32}$`)
 
 // Valida confere os campos obrigatórios.
 func (s Servidor) Valida() error {
@@ -151,9 +153,10 @@ func (g *Gerenciador) Testa(ctx context.Context, s Servidor) ([]string, error) {
 // Aplica fecha as sessões antigas e abre as dos servidores ativos.
 // Erros de um servidor não impedem os outros.
 func (g *Gerenciador) Aplica(ctx context.Context, servidores []Servidor) []error {
-	g.Fecha()
-	g.mu.Lock()
-	defer g.mu.Unlock()
+	// Conecta fora do lock: o chat continua com as ferramentas antigas
+	// enquanto as novas sobem; só então trocamos.
+	novasSessoes := map[string]*sdk.ClientSession{}
+	var novas []ferramentas.Ferramenta
 	var erros []error
 	for _, s := range servidores {
 		if !s.Ativo {
@@ -174,9 +177,9 @@ func (g *Gerenciador) Aplica(ctx context.Context, servidores []Servidor) []error
 			erros = append(erros, fmt.Errorf("%s: %w", s.Nome, err))
 			continue
 		}
-		g.sessoes[s.Nome] = sessao
+		novasSessoes[s.Nome] = sessao
 		for _, t := range res.Tools {
-			g.ferramentas = append(g.ferramentas, &ferramentaMCP{
+			novas = append(novas, &ferramentaMCP{
 				sessao:    sessao,
 				servidor:  s.Nome,
 				nomeTool:  t.Name,
@@ -186,6 +189,11 @@ func (g *Gerenciador) Aplica(ctx context.Context, servidores []Servidor) []error
 			})
 		}
 	}
+	g.Fecha()
+	g.mu.Lock()
+	g.sessoes = novasSessoes
+	g.ferramentas = novas
+	g.mu.Unlock()
 	for _, e := range erros {
 		log.Printf("mcp: %q", e.Error())
 	}

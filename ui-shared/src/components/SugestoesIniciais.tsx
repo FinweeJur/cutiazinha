@@ -14,7 +14,7 @@ export function SugestoesIniciais({ onEscolher }: { onEscolher: (prompt: string)
           {sugestoes.map((s) => (
             <li key={s.id}>
               <button type="button" onClick={() => onEscolher(s.prompt)}
-                className="alvo h-full w-full rounded-xl border-2 border-borda-suave bg-superficie p-4 text-left hover:border-primaria">
+                className="alvo h-full w-full rounded-xl border-2 border-borda bg-superficie p-4 text-left hover:border-primaria">
                 <span className="mr-2 text-xl" aria-hidden="true">{s.icone}</span>
                 <span className="font-bold">{s.titulo}</span>
                 <span className="mt-1 block text-sm text-texto-suave">{s.descricao}</span>

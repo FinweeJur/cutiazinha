@@ -34,7 +34,7 @@ export function useConfig() {
         setConversas(conversas);
       } catch (e) {
         const status = (e as { status?: number }).status;
-        if (vivo) setErroConexao(status === 401 || status === undefined ? traduz('pt-BR', 'erro.token') : (e as Error).message);
+        if (vivo) setErroConexao(status === 401 || status === undefined ? traduz(useAppStore.getState().idioma, 'erro.token') : (e as Error).message);
       }
     })();
     return () => {

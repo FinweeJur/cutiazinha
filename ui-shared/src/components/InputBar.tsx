@@ -30,9 +30,9 @@ export const InputBar = forwardRef<InputBarRef, Props>(function InputBar({ onEnv
   const [enviandoArquivo, setEnviandoArquivo] = useState(false);
   const areaRef = useRef<HTMLTextAreaElement>(null);
   const arquivoRef = useRef<HTMLInputElement>(null);
-  const idCampo = useId();
   const idPreset = useId();
   const idErro = useId();
+  const idDica = useId();
 
   useImperativeHandle(ref, () => ({
     focar: () => areaRef.current?.focus(),
@@ -45,11 +45,10 @@ export const InputBar = forwardRef<InputBarRef, Props>(function InputBar({ onEnv
   const onTextoVoz = useCallback((v: string) => {
     setTexto((atual) => (atual ? `${atual} ${v}` : v));
     areaRef.current?.focus();
-  }, []);
-  const onErroVoz = useCallback((m: string) => {
-    setErro(m);
-    anunciar(m);
-  }, [anunciar]);
+    anunciar(t('entrada.transcrito'));
+  }, [anunciar, t]);
+  // O erro aparece num role="alert": não anunciamos duas vezes.
+  const onErroVoz = useCallback((m: string) => setErro(m), []);
   const audio = useAudio(onTextoVoz, onErroVoz);
 
   const enviar = () => {
@@ -78,14 +77,13 @@ export const InputBar = forwardRef<InputBarRef, Props>(function InputBar({ onEnv
         anunciar(r.preview);
       } catch (e) {
         setErro((e as Error).message);
-        anunciar((e as Error).message);
       }
     }
     setEnviandoArquivo(false);
     if (arquivoRef.current) arquivoRef.current.value = '';
   };
 
-  const botao = 'alvo flex items-center justify-center rounded-lg border-2 border-borda-suave text-xl hover:border-primaria disabled:opacity-50';
+  const botao = 'alvo flex items-center justify-center rounded-lg border-2 border-borda text-xl hover:border-primaria disabled:opacity-50';
 
   return (
     <div className="border-t border-borda-suave bg-superficie px-3 py-3 sm:px-6">
@@ -120,11 +118,12 @@ export const InputBar = forwardRef<InputBarRef, Props>(function InputBar({ onEnv
 
         {erro && <p id={idErro} role="alert" className="mb-2 text-sm text-perigo">{erro}</p>}
         {audio.estado !== 'parado' && (
-          <p className="mb-2 text-sm text-texto-suave">
+          <p role="status" className="mb-2 text-sm text-texto-suave">
             {audio.estado === 'gravando' ? t('entrada.gravando') : t('entrada.transcrevendo')}
           </p>
         )}
 
+        <p id={idDica} className="mb-1 text-sm text-texto-suave">{t('entrada.dica')}</p>
         <div className="flex flex-wrap items-end gap-2 sm:flex-nowrap">
           <input ref={arquivoRef} type="file" className="sr-only" tabIndex={-1} aria-hidden="true"
             accept="image/*,application/pdf,audio/*" multiple onChange={(e) => anexar(e.target.files)} />
@@ -135,22 +134,21 @@ export const InputBar = forwardRef<InputBarRef, Props>(function InputBar({ onEnv
           <button type="button" className={botao}
             onClick={audio.estado === 'gravando' ? audio.parar : audio.iniciar}
             disabled={audio.estado === 'transcrevendo'}
-            aria-pressed={audio.estado === 'gravando'}
             aria-label={audio.estado === 'gravando' ? t('entrada.parar.gravacao') : t('entrada.gravar')}
             title={audio.estado === 'gravando' ? t('entrada.parar.gravacao') : t('entrada.gravar')}>
             <span aria-hidden="true">{audio.estado === 'gravando' ? '⏹️' : '🎤'}</span>
           </button>
 
-          <label htmlFor={idCampo} className="sr-only">{t('entrada.rotulo')}</label>
+          <label htmlFor="campo-mensagem" className="sr-only">{t('entrada.rotulo')}</label>
           <textarea
-            id={idCampo}
+            id="campo-mensagem"
             ref={areaRef}
             value={texto}
             onChange={(e) => setTexto(e.target.value)}
             onKeyDown={onTecla}
             rows={2}
             placeholder={t('entrada.placeholder')}
-            aria-describedby={erro ? idErro : undefined}
+            aria-describedby={erro ? `${idDica} ${idErro}` : idDica}
             className="order-first min-h-[44px] w-full min-w-0 flex-1 basis-full resize-y rounded-lg sm:order-none sm:basis-0 border-2 border-borda bg-superficie px-3 py-2 text-texto placeholder:text-texto-suave"
           />
 

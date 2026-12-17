@@ -73,16 +73,35 @@ Componentes principais:
 - `ChatArea`: exibição de mensagens.
 - `InputBar`: entrada de texto, anexos e voz.
 - `SugestoesIniciais`: cards de onboarding.
-- `ConfigModal`: configurações de providers e idioma.
+- `ConfigModal`: abas Geral, Provedores, Ferramentas (skills e MCP), Acessibilidade e Privacidade.
+- `Comparar`: teste anônimo entre modelos, com voto e placar.
+- `AprovacaoFerramenta`: pede autorização antes de ferramentas sensíveis.
+- `Modal`, `Anunciador` (aria-live), `Markdown` (sem `innerHTML`), `VLibras` (opcional).
+
+### Pacotes novos do core
+
+| Pacote | Papel |
+|---|---|
+| `core/seguranca` | AES-256-GCM, Argon2id, chave mestra, token, máscara e redação de segredos, cliente anti-SSRF |
+| `core/agente` | Laço de ferramentas (máx. 5 voltas) com aprovação humana |
+| `core/ferramentas` | Registro e ferramentas `busca_web`, `ler_pagina`, `ler_skill` |
+| `core/skills` | Leitura de `SKILL.md` (embutidas + pasta da pessoa usuária) |
+| `core/mcp` | Cliente MCP (SDK oficial em Go): stdio e Streamable HTTP |
+| `core/brain/migracoes.go` | Migrações versionadas do SQLite (`schema_version`) |
+| `core/brain/roteador.go` | Roteamento local/remoto e cadeia de fallback |
+| `core/brain/presets.go` | Presets e placar de comparações |
+| `adapters/stt/whispercpp` | Transcrição de voz local |
+
+Detalhes de segurança em [`seguranca.md`](seguranca.md) e [`modelo-de-ameacas.md`](modelo-de-ameacas.md).
 
 ### 4. Empacotadores
 
 #### Desktop (`app-desktop/`)
 
 - Projeto Wails v2.
-- Frontend é um symlink para `ui-shared/`.
-- Core Go inicializado no `OnStartup` do Wails.
-- UI embarcada se comunica com o core via HTTP localhost.
+- O `wails.json` aponta `frontend:dir` para `../ui-shared` (não há cópia nem symlink). O build gera `app-desktop/frontend/dist` com `npm run build:desktop`.
+- Core Go inicializado no `OnStartup`, em `127.0.0.1` numa porta aleatória.
+- A UI descobre a URL e o **token de sessão** pelos bindings `CoreURL()` e `CoreToken()`, sem passar pela rede.
 
 #### Android (`app-android/`)
 

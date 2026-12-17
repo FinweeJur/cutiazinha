@@ -241,12 +241,17 @@ func responderJSON(w http.ResponseWriter, status int, payload any) {
 	_ = json.NewEncoder(w).Encode(payload)
 }
 
+// msgSemProvedor é mostrada à pessoa usuária, por isso começa com maiúscula.
+const msgSemProvedor = "Nenhum provedor de IA está configurado. Abra as Configurações para escolher um."
+
+var errSemProvedor = fmt.Errorf("%s", msgSemProvedor)
+
 func responderErro(w http.ResponseWriter, status int, err error) {
 	msg := err.Error()
 	var maxErr *http.MaxBytesError
 	if errors.As(err, &maxErr) {
 		status = http.StatusRequestEntityTooLarge
-		msg = fmt.Sprintf("o conteúdo enviado passou do limite de %d MB", maxErr.Limit>>20)
+		msg = "o conteúdo enviado passou do limite de " + tamanhoLegivel(maxErr.Limit) + "; envie algo menor"
 	}
 	if errors.Is(err, brain.ErrNaoEncontrado) {
 		status = http.StatusNotFound
@@ -263,7 +268,7 @@ func lerJSON(w http.ResponseWriter, r *http.Request, limite int64, destino any) 
 		if errors.As(err, &maxErr) {
 			return err
 		}
-		return fmt.Errorf("JSON inválido: %w", err)
+		return fmt.Errorf("os dados enviados vieram num formato inesperado (atualize a página e tente de novo): %w", err)
 	}
 	return nil
 }
@@ -271,4 +276,12 @@ func lerJSON(w http.ResponseWriter, r *http.Request, limite int64, destino any) 
 func jsonTexto(v any) (string, error) {
 	b, err := json.Marshal(v)
 	return string(b), err
+}
+
+// tamanhoLegivel escreve bytes como "4 KB" ou "25 MB".
+func tamanhoLegivel(n int64) string {
+	if n >= 1<<20 {
+		return fmt.Sprintf("%d MB", n>>20)
+	}
+	return fmt.Sprintf("%d KB", (n+1023)>>10)
 }

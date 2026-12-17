@@ -33,11 +33,17 @@ func NovoRegistro() *Registro {
 	return &Registro{m: map[string]Ferramenta{}}
 }
 
-// Adiciona registra (ou substitui) uma ferramenta.
-func (r *Registro) Adiciona(f Ferramenta) {
+// Adiciona registra uma ferramenta. Se o nome já existe, a primeira fica
+// (uma ferramenta MCP não pode tomar o nome de outra) e devolve false.
+func (r *Registro) Adiciona(f Ferramenta) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.m[f.Def().Nome] = f
+	nome := f.Def().Nome
+	if _, existe := r.m[nome]; existe {
+		return false
+	}
+	r.m[nome] = f
+	return true
 }
 
 // Pega busca pelo nome.

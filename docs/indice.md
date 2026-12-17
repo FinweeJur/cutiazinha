@@ -9,6 +9,10 @@ Este arquivo conecta toda a documentação do projeto Cutiazinha.
 - [`arquitetura.md`](arquitetura.md) — Arquitetura técnica, padrões e decisões de design.
 - [`desenvolvimento.md`](desenvolvimento.md) — Como configurar o ambiente de desenvolvimento e contribuir.
 - [`providers.md`](providers.md) — Configuração de cada provider de LLM.
+- [`seguranca.md`](seguranca.md) — Segurança e criptografia.
+- [`modelo-de-ameacas.md`](modelo-de-ameacas.md) — Modelo de ameaças.
+- [`acessibilidade.md`](acessibilidade.md) — Acessibilidade e como testamos.
+- [`skills-e-mcp.md`](skills-e-mcp.md) — Skills, ferramentas, MCP e presets.
 - [`roadmap.md`](roadmap.md) — Fases do projeto e próximos passos.
 
 ## Por onde começar?

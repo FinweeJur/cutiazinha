@@ -141,3 +141,31 @@ Para ativar, configure **Modo de roteamento** = `Automático`.
 - As chaves são salvas no SQLite local do seu dispositivo.
 - Nunca compartilhe seu arquivo de banco de dados.
 - Não commitamos chaves no Git.
+
+---
+
+## 🔁 Cadeia de fallback
+
+Se um provedor falhar **antes da primeira palavra**, a Cutiazinha tenta o próximo e avisa na tela.
+
+- A ordem padrão começa pelos **locais** (soberania primeiro 🏠).
+- Para definir a ordem, use `cadeia_fallback` (nomes separados por vírgula, por exemplo `Ollama,Maritaca`).
+- Para desligar, use `fallback_ativo=0` (ou desmarque em **Configurações → Provedores de IA**).
+- No modo **Sempre no computador**, a cadeia **nunca** inclui um provedor na nuvem.
+
+## 🎙️ Transcrição de voz local (whisper.cpp)
+
+1. Instale o [whisper.cpp](https://github.com/ggml-org/whisper.cpp) (livre, MIT) e baixe um modelo (por exemplo, `ggml-base.bin`, que entende português).
+2. Rode o servidor: `whisper-server -m models/ggml-base.bin --port 8082`.
+3. Em **Configurações → Ferramentas**, informe `http://localhost:8082`.
+
+Sem esse servidor, o microfone avisa e explica como instalar. Nenhum áudio vai para a nuvem.
+
+## 🔎 Busca web livre
+
+- **DuckDuckGo (HTML):** funciona sem chave e sem cadastro.
+- **SearXNG:** metabuscador livre (AGPL) que você mesmo pode hospedar. Por exemplo: `docker run -p 8888:8080 searxng/searxng`. Ative o formato `json` no `settings.yml` e informe a URL.
+
+## 🧪 Modo demonstração
+
+`CUTIAZINHA_MOCK=1` cria dois provedores falsos ("Demo local" e "Demo remoto"), que repetem a sua mensagem. É útil para testar a interface sem instalar nenhum modelo.

@@ -36,18 +36,33 @@ func EhLocal(p interfaces.ILLM) bool {
 	return false
 }
 
-// urlLocal diz se a URL aponta para a própria máquina.
+// urlLocal diz se a URL aponta para a própria máquina ou para a rede local
+// (IP privado, ex.: um servidor Ollama em casa). URL vazia = padrão localhost.
+// Nomes de domínio (exceto localhost) contam como remotos: não dá para saber
+// onde o servidor está, então não prometemos que os dados ficam em casa.
 func urlLocal(bruta string) bool {
+	if strings.TrimSpace(bruta) == "" {
+		return true
+	}
 	u, err := url.Parse(bruta)
 	if err != nil {
 		return false
 	}
 	h := u.Hostname()
-	if h == "localhost" {
+	if h == "localhost" || strings.HasSuffix(h, ".localhost") {
 		return true
 	}
 	ip := net.ParseIP(h)
-	return ip != nil && ip.IsLoopback()
+	return ip != nil && (ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast())
+}
+
+// adiciona coloca o provedor na lista certa conforme o endereço.
+func adiciona(locais, remotos *[]interfaces.ILLM, p interfaces.ILLM, baseURL string) {
+	if urlLocal(baseURL) {
+		*locais = append(*locais, provedorMarcado{p, true})
+	} else {
+		*remotos = append(*remotos, provedorMarcado{p, false})
+	}
 }
 
 // MontaRoteador lê as configs e instancia os provedores disponíveis.
@@ -67,20 +82,31 @@ func MontaRoteador(storage interfaces.IStorage) *RoteadorTarefas {
 		locais = append(locais, provedorMarcado{demoLocal, true})
 		remotos = append(remotos, provedorMarcado{demoRemoto, false})
 	} else {
-		locais = append(locais, provedorMarcado{ollama.Novo(configs["ollama_base_url"], configs["modelo_local"]), true})
+		// Ollama e llama.cpp só contam como locais se o endereço for local.
+		adiciona(&locais, &remotos, ollama.Novo(configs["ollama_base_url"], configs["modelo_local"]), configs["ollama_base_url"])
 		if u := configs["llamacpp_base_url"]; u != "" {
-			locais = append(locais, provedorMarcado{llamacpp.Novo(u, configs["modelo_llamacpp"]), true})
+			adiciona(&locais, &remotos, llamacpp.Novo(u, configs["modelo_llamacpp"]), u)
+		}
+		// Sem escolha explícita, o remoto principal é o primeiro com chave
+		// (Maritaca, brasileira, vem antes): o modelo_remoto vale para ele.
+		remotoEfetivo := strings.ToLower(configs["provedor_remoto"])
+		if remotoEfetivo == "" {
+			if configs["maritaca_api_key"] != "" {
+				remotoEfetivo = "maritaca"
+			} else {
+				remotoEfetivo = "deepseek"
+			}
 		}
 		if k := configs["maritaca_api_key"]; k != "" {
 			modelo := ""
-			if configs["provedor_remoto"] == "maritaca" {
+			if remotoEfetivo == "maritaca" {
 				modelo = configs["modelo_remoto"]
 			}
 			remotos = append(remotos, provedorMarcado{maritaca.Novo(k, modelo), false})
 		}
 		if k := configs["deepseek_api_key"]; k != "" {
 			modelo := ""
-			if configs["provedor_remoto"] == "" || configs["provedor_remoto"] == "deepseek" {
+			if remotoEfetivo == "deepseek" {
 				modelo = configs["modelo_remoto"]
 			}
 			remotos = append(remotos, provedorMarcado{deepseek.Novo(k, modelo), false})
@@ -91,11 +117,7 @@ func MontaRoteador(storage interfaces.IStorage) *RoteadorTarefas {
 				nome = "Personalizado"
 			}
 			p := generic.Novo(u, configs["generico_api_key"], configs["modelo_generico"], nome)
-			if urlLocal(u) {
-				locais = append(locais, provedorMarcado{p, true})
-			} else {
-				remotos = append(remotos, provedorMarcado{p, false})
-			}
+			adiciona(&locais, &remotos, p, u)
 		}
 	}
 

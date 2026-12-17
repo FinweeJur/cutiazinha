@@ -38,10 +38,23 @@
 ### ✅ Fase 4 — Empacotamento Desktop (Wails)
 
 - Projeto Wails v2 criado.
-- Frontend substituído por symlink para `ui-shared/`.
+- Frontend do Wails aponta para `ui-shared/` via `wails.json` (cópia duplicada removida).
 - Core Go inicializado no `OnStartup`.
 - Binding `CoreURL()` para UI embarcada.
 - Build de `app-desktop.exe` funcionando.
+
+### ✅ Fase 4.5 — Segurança, histórico, ferramentas e acessibilidade
+
+- Criptografia AES-256-GCM em repouso (chaves, MCP e histórico) e chave mestra local (ou senha com Argon2id).
+- Core só em `127.0.0.1`, token de sessão, validação de Host/Origin, CSP, limites e rate limit.
+- Histórico de conversas no SQLite (renomear, apagar, exportar e importar com senha).
+- Cadeia de fallback (local primeiro) e uso de tokens por conversa.
+- Tool calling com aprovação humana: busca web livre (DuckDuckGo/SearXNG), ler página, skills `SKILL.md` e MCP.
+- Comparação anônima entre modelos com placar, e presets em PT-BR.
+- Transcrição local com whisper.cpp; adapters llama.cpp e Ollama sobre o cliente compatível com OpenAI.
+- UI acessível (WCAG 2.2 AA): temas, alto contraste, fonte até 200%, leitor de tela, teclado, VLibras opcional.
+- Testes: Go (race, fuzz, integração), vitest, Playwright + axe, sondagem de segurança e CI.
+- Subagentes revisores em `.claude/agents/`.
 
 ---
 
@@ -61,10 +74,10 @@
 
 ### Curto prazo
 
-- [ ] Implementar adapter llama.cpp completo.
+- [x] Implementar adapter llama.cpp completo.
 - [ ] Implementar adapter Colibri via subprocesso.
-- [ ] Salvar histórico de conversas no SQLite.
-- [ ] Editar/excluir conversas na sidebar.
+- [x] Salvar histórico de conversas no SQLite.
+- [x] Editar/excluir conversas na sidebar.
 - [ ] Preview de imagens no chat.
 
 ### Médio prazo
@@ -72,13 +85,15 @@
 - [ ] Suporte a modelos de visão (enviar imagem para LLM multimodal).
 - [ ] Roteador de tarefas com modelo de classificação local.
 - [ ] Modo assistente contínuo (wake word opcional).
-- [ ] Exportar/importar conversas.
+- [x] Exportar/importar conversas.
 
 ### Longo prazo
 
 - [ ] Sync de conversas entre dispositivos (p2p ou servidor opcional).
-- [ ] Plugins/skills estilo PicoClaw.
+- [x] Plugins/skills estilo PicoClaw (skills + MCP).
 - [ ] Suporte a mais idiomas.
+- [ ] Busca no conteúdo do histórico cifrado.
+- [ ] Mensagens de erro do core traduzidas (hoje só em PT-BR).
 
 ---
 

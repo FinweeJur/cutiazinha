@@ -53,12 +53,14 @@ func (b Busca) Executa(ctx context.Context, args json.RawMessage) (string, error
 	if err := json.Unmarshal(args, &p); err != nil || strings.TrimSpace(p.Consulta) == "" {
 		return "", errors.New("argumento 'consulta' ausente")
 	}
-	if len(p.Consulta) > 400 {
-		p.Consulta = p.Consulta[:400]
-	}
+	p.Consulta = seguranca.CortaUTF8(p.Consulta, 400)
 	var res []Resultado
 	var err error
-	if b.Provedor == "searxng" && b.SearxngURL != "" {
+	if b.Provedor == "searxng" {
+		// Escolheu SearXNG: nunca cai em silêncio para outro buscador.
+		if b.SearxngURL == "" {
+			return "", errors.New("o SearXNG foi escolhido, mas falta o endereço dele nas Configurações")
+		}
 		res, err = b.searxng(ctx, p.Consulta)
 	} else {
 		res, err = b.duckduckgo(ctx, p.Consulta)
@@ -183,7 +185,10 @@ func (l LerPagina) Def() interfaces.DefFerramenta {
 	}
 }
 
-func (l LerPagina) Sensivel() bool { return false }
+// Sensivel: sim. Uma página ou um resultado de busca pode tentar induzir a IA
+// a "ler" uma URL que carrega dados da conversa na query (exfiltração).
+// Por isso, cada leitura de página pede autorização à pessoa.
+func (LerPagina) Sensivel() bool { return true }
 
 func (l LerPagina) Executa(ctx context.Context, args json.RawMessage) (string, error) {
 	var p struct {

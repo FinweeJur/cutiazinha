@@ -55,7 +55,7 @@ export function PainelProvedores({ rascunho, mudar, original }: Props) {
       <CampoSelect rotulo={t('config.provedor.remoto')} valor={rascunho.provedor_remoto ?? ''} onMudar={(v) => mudar('provedor_remoto', v)}
         opcoes={[
           { valor: '', rotulo: t('config.automatico') },
-          { valor: 'maritaca', rotulo: 'Maritaca (Sabiá — Brasil)' },
+          { valor: 'maritaca', rotulo: t('config.maritaca.opcao') },
           { valor: 'deepseek', rotulo: 'DeepSeek' },
         ]} />
       {segredo('maritaca_api_key', t('config.maritaca'))}

@@ -14,6 +14,7 @@ export interface PrefsA11y {
   reduzirMovimento: boolean;
   ttsVelocidade: number; // 0.5 a 2
   lerAuto: boolean;
+  atalhosSimples: boolean; // atalho de uma tecla ("?"), WCAG 2.1.4
 }
 
 export const prefsPadrao: PrefsA11y = {
@@ -24,6 +25,7 @@ export const prefsPadrao: PrefsA11y = {
   reduzirMovimento: false,
   ttsVelocidade: 1,
   lerAuto: false,
+  atalhosSimples: true,
 };
 
 /** Converte config a11y_* do core em preferências. */
@@ -42,6 +44,7 @@ export function prefsDeConfig(c: Config): PrefsA11y {
     reduzirMovimento: c.a11y_reduzir_movimento === '1',
     ttsVelocidade: num(c.a11y_tts_velocidade, 1, 0.5, 2),
     lerAuto: c.a11y_ler_auto === '1',
+    atalhosSimples: c.a11y_atalhos_simples !== '0',
   };
 }
 
@@ -54,6 +57,7 @@ export function configDePrefs(p: PrefsA11y): Config {
     a11y_reduzir_movimento: p.reduzirMovimento ? '1' : '0',
     a11y_tts_velocidade: String(p.ttsVelocidade),
     a11y_ler_auto: p.lerAuto ? '1' : '0',
+    a11y_atalhos_simples: p.atalhosSimples ? '1' : '0',
   };
 }
 

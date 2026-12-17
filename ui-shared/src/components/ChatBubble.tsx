@@ -15,6 +15,7 @@ interface Props {
 function ChatBubbleBase({ mensagem, respondendo, falando, podeFalar, onOuvir, onPararOuvir }: Props) {
   const t = useT();
   const [copiado, setCopiado] = useState(false);
+  const [erroCopia, setErroCopia] = useState(false);
   const ehPessoa = mensagem.papel === 'user';
 
   const copiar = async () => {
@@ -23,7 +24,7 @@ function ChatBubbleBase({ mensagem, respondendo, falando, podeFalar, onOuvir, on
       setCopiado(true);
       setTimeout(() => setCopiado(false), 2000);
     } catch {
-      /* área de transferência bloqueada */
+      setErroCopia(true);
     }
   };
 
@@ -81,7 +82,7 @@ function ChatBubbleBase({ mensagem, respondendo, falando, podeFalar, onOuvir, on
             )}
             <span className="flex-1" />
             {podeFalar && (
-              <button type="button" onClick={falando ? onPararOuvir : onOuvir} aria-pressed={falando}
+              <button type="button" onClick={falando ? onPararOuvir : onOuvir}
                 className="alvo rounded-lg px-2 hover:bg-superficie-2">
                 <span aria-hidden="true">{falando ? '⏹️ ' : '🔊 '}</span>
                 {falando ? t('msg.parar.ouvir') : t('msg.ouvir')}
@@ -91,6 +92,7 @@ function ChatBubbleBase({ mensagem, respondendo, falando, podeFalar, onOuvir, on
               <span aria-hidden="true">{copiado ? '✅ ' : '📋 '}</span>
               {copiado ? t('msg.copiado') : t('msg.copiar')}
             </button>
+            {erroCopia && <p role="alert" className="w-full text-perigo">{t('msg.copiar.falhou')}</p>}
           </div>
         )}
       </div>

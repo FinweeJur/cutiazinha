@@ -59,3 +59,14 @@ func Redige(texto string, segredos ...string) string {
 	}
 	return texto
 }
+
+// CortaUTF8 limita o texto a no máximo n bytes sem quebrar um caractere UTF-8.
+func CortaUTF8(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return s[:n]
+}
