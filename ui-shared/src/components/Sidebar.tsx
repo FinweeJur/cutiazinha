@@ -1,62 +1,125 @@
+import { useId, useState } from 'react';
+import { apagarConversa, listarConversas, renomearConversa } from '../api/api';
 import { useAppStore } from '../store/useAppStore';
+import { useT } from '../i18n';
+import type { Conversa } from '../types';
 
-export function Sidebar() {
-  const { sidebarAberto, toggleSidebar, conversas, conversaAtual, setConversaAtual, clearMensagens } = useAppStore();
+interface Props {
+  onNova: () => void;
+  onAbrir: (id: string) => void;
+}
+
+function ItemConversa({ c, atual, onAbrir }: { c: Conversa; atual: boolean; onAbrir: (id: string) => void }) {
+  const t = useT();
+  const setConversas = useAppStore((s) => s.setConversas);
+  const novaConversa = useAppStore((s) => s.novaConversa);
+  const anunciar = useAppStore((s) => s.anunciar);
+  const [modo, setModo] = useState<'ver' | 'renomear' | 'apagar'>('ver');
+  const [titulo, setTitulo] = useState(c.titulo);
+  const idCampo = useId();
+
+  const recarregar = () => listarConversas().then(setConversas).catch(() => undefined);
+
+  const salvar = async () => {
+    if (!titulo.trim()) return;
+    await renomearConversa(c.id, titulo.trim()).catch(() => undefined);
+    setModo('ver');
+    recarregar();
+  };
+
+  const apagar = async () => {
+    await apagarConversa(c.id).catch(() => undefined);
+    if (atual) novaConversa();
+    anunciar(`${c.titulo}: apagada.`);
+    recarregar();
+  };
+
+  const botaoIcone = 'alvo shrink-0 rounded-lg text-lg hover:bg-superficie-2';
+
+  if (modo === 'renomear') {
+    return (
+      <li className="rounded-lg border-2 border-primaria p-2">
+        <form onSubmit={(e) => { e.preventDefault(); salvar(); }}>
+          <label htmlFor={idCampo} className="text-sm font-bold">{t('conversa.novo.titulo')}</label>
+          <input id={idCampo} autoFocus value={titulo} maxLength={120} onChange={(e) => setTitulo(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setModo('ver'); } }}
+            className="mt-1 w-full rounded border-2 border-borda bg-superficie px-2 py-1 text-texto" />
+          <div className="mt-2 flex gap-2">
+            <button type="submit" className="alvo flex-1 rounded-lg bg-primaria px-2 font-bold text-primaria-texto">{t('conversa.salvar')}</button>
+            <button type="button" onClick={() => setModo('ver')} className="alvo flex-1 rounded-lg border-2 border-borda px-2">{t('conversa.cancelar')}</button>
+          </div>
+        </form>
+      </li>
+    );
+  }
+
+  if (modo === 'apagar') {
+    return (
+      <li className="rounded-lg border-2 border-perigo p-2" role="group" aria-label={t('conversa.apagar', { titulo: c.titulo })}>
+        <p className="text-sm">{t('conversa.apagar.confirmar', { titulo: c.titulo })}</p>
+        <div className="mt-2 flex gap-2">
+          <button type="button" autoFocus onClick={() => setModo('ver')} className="alvo flex-1 rounded-lg border-2 border-borda px-2">{t('conversa.cancelar')}</button>
+          <button type="button" onClick={apagar} className="alvo flex-1 rounded-lg border-2 border-perigo px-2 font-bold text-perigo">{t('conversa.apagar.sim')}</button>
+        </div>
+      </li>
+    );
+  }
+
+  return (
+    <li className={`group flex items-center gap-1 rounded-lg ${atual ? 'bg-superficie-2 ring-2 ring-primaria' : ''}`}>
+      <button type="button" onClick={() => onAbrir(c.id)} aria-current={atual ? 'page' : undefined}
+        className="alvo min-w-0 flex-1 truncate rounded-lg px-2 text-left hover:bg-superficie-2">
+        {c.titulo || t('conversa.nova')}
+      </button>
+      <button type="button" className={botaoIcone} onClick={() => setModo('renomear')}
+        aria-label={t('conversa.renomear', { titulo: c.titulo })} title={t('conversa.renomear', { titulo: c.titulo })}>
+        <span aria-hidden="true">✏️</span>
+      </button>
+      <button type="button" className={botaoIcone} onClick={() => setModo('apagar')}
+        aria-label={t('conversa.apagar', { titulo: c.titulo })} title={t('conversa.apagar', { titulo: c.titulo })}>
+        <span aria-hidden="true">🗑️</span>
+      </button>
+    </li>
+  );
+}
+
+export function Sidebar({ onNova, onAbrir }: Props) {
+  const t = useT();
+  const conversas = useAppStore((s) => s.conversas);
+  const conversaAtual = useAppStore((s) => s.conversaAtual);
+  const aberto = useAppStore((s) => s.sidebarAberto);
+  const setAberto = useAppStore((s) => s.setSidebarAberto);
+
+  if (!aberto) return null;
 
   return (
     <>
-      <aside
-        className={`fixed inset-y-0 left-0 z-30 transform border-r border-gray-200 bg-gray-50 transition-transform duration-200 dark:border-gray-700 dark:bg-gray-900 md:static md:translate-x-0 ${
-          sidebarAberto ? 'translate-x-0 w-64' : '-translate-x-full w-0 md:w-0'
-        }`}
-      >
-        <div className="flex h-full flex-col p-4">
-          <div className="mb-4 flex items-center justify-between">
-            <h1 className="text-xl font-bold text-cutia-700 dark:text-cutia-300">Cutiazinha</h1>
-            <button
-              onClick={toggleSidebar}
-              className="rounded p-1 text-gray-500 hover:bg-gray-200 dark:text-gray-400 dark:hover:bg-gray-800 md:hidden"
-            >
-              ✕
-            </button>
-          </div>
-
-          <button
-            onClick={clearMensagens}
-            className="mb-4 rounded-lg bg-cutia-600 px-4 py-2 text-sm font-medium text-white hover:bg-cutia-700"
-          >
-            + Nova conversa
+      <div className="fixed inset-0 z-30 bg-black/50 md:hidden" aria-hidden="true" onClick={() => setAberto(false)} />
+      <nav id="menu-conversas" aria-label={t('menu.conversas')}
+        className="fixed inset-y-0 left-0 z-40 flex w-72 max-w-[85vw] flex-col border-r border-borda-suave bg-superficie md:static md:z-auto">
+        <div className="flex items-center gap-2 border-b border-borda-suave p-3">
+          <h2 className="flex-1 font-bold">{t('menu.conversas')}</h2>
+          <button type="button" onClick={() => setAberto(false)} className="alvo rounded-lg text-xl hover:bg-superficie-2 md:hidden"
+            aria-label={t('menu.fechar')}>
+            <span aria-hidden="true">×</span>
           </button>
-
-          <div className="flex-1 overflow-y-auto">
-            {conversas.length === 0 && (
-              <p className="text-sm text-gray-500 dark:text-gray-400">Nenhuma conversa ainda</p>
-            )}
-            {conversas.map((c) => (
-              <button
-                key={c.id}
-                onClick={() => setConversaAtual(c.id)}
-                className={`mb-1 w-full rounded-lg px-3 py-2 text-left text-sm ${
-                  conversaAtual === c.id
-                    ? 'bg-cutia-100 text-cutia-900 dark:bg-cutia-900 dark:text-cutia-100'
-                    : 'hover:bg-gray-200 dark:hover:bg-gray-800'
-                }`}
-              >
-                {c.titulo}
-              </button>
-            ))}
-          </div>
         </div>
-      </aside>
-
-      {!sidebarAberto && (
-        <button
-          onClick={toggleSidebar}
-          className="fixed left-4 top-4 z-20 rounded-full bg-white p-2 shadow dark:bg-gray-800 md:hidden"
-        >
-          ☰
-        </button>
-      )}
+        <div className="p-3">
+          <button type="button" onClick={onNova}
+            className="alvo w-full rounded-lg bg-primaria px-3 font-bold text-primaria-texto hover:bg-primaria-forte">
+            <span aria-hidden="true">＋ </span>{t('conversa.nova')}
+          </button>
+        </div>
+        {conversas.length === 0 ? (
+          <p className="px-3 text-sm text-texto-suave">{t('conversa.nenhuma')}</p>
+        ) : (
+          <ul className="flex-1 space-y-1 overflow-y-auto px-2 pb-3">
+            {conversas.map((c) => (
+              <ItemConversa key={c.id} c={c} atual={c.id === conversaAtual} onAbrir={onAbrir} />
+            ))}
+          </ul>
+        )}
+      </nav>
     </>
   );
 }

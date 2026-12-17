@@ -1,103 +1,173 @@
-import { useState, useRef, type ChangeEvent, type KeyboardEvent } from 'react';
+import { forwardRef, useCallback, useId, useImperativeHandle, useRef, useState, type KeyboardEvent } from 'react';
+import { uploadArquivo } from '../api/api';
+import { useAppStore } from '../store/useAppStore';
+import { useAudio } from '../hooks/useAudio';
+import { useT } from '../i18n';
+import type { Anexo } from '../types';
+import { IndicadorContexto } from './IndicadorContexto';
 
-interface Props {
-  onEnviar: (texto: string, anexos: File[]) => void;
-  estaEnviando: boolean;
-  onCancelar: () => void;
+export interface InputBarRef {
+  focar: () => void;
+  preencher: (texto: string) => void;
 }
 
-export function InputBar({ onEnviar, estaEnviando, onCancelar }: Props) {
-  const [texto, setTexto] = useState('');
-  const [anexos, setAnexos] = useState<File[]>([]);
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
+interface Props {
+  onEnviar: (texto: string, anexos: Anexo[]) => void;
+  onParar: () => void;
+}
 
-  const handleEnviar = () => {
-    if (estaEnviando) {
-      onCancelar();
-      return;
-    }
+export const InputBar = forwardRef<InputBarRef, Props>(function InputBar({ onEnviar, onParar }, ref) {
+  const t = useT();
+  const estaEnviando = useAppStore((s) => s.estaEnviando);
+  const presets = useAppStore((s) => s.presets);
+  const presetAtual = useAppStore((s) => s.presetAtual);
+  const setPresetAtual = useAppStore((s) => s.setPresetAtual);
+  const anunciar = useAppStore((s) => s.anunciar);
+
+  const [texto, setTexto] = useState('');
+  const [anexos, setAnexos] = useState<Anexo[]>([]);
+  const [erro, setErro] = useState('');
+  const [enviandoArquivo, setEnviandoArquivo] = useState(false);
+  const areaRef = useRef<HTMLTextAreaElement>(null);
+  const arquivoRef = useRef<HTMLInputElement>(null);
+  const idCampo = useId();
+  const idPreset = useId();
+  const idErro = useId();
+
+  useImperativeHandle(ref, () => ({
+    focar: () => areaRef.current?.focus(),
+    preencher: (v: string) => {
+      setTexto(v);
+      areaRef.current?.focus();
+    },
+  }));
+
+  const onTextoVoz = useCallback((v: string) => {
+    setTexto((atual) => (atual ? `${atual} ${v}` : v));
+    areaRef.current?.focus();
+  }, []);
+  const onErroVoz = useCallback((m: string) => {
+    setErro(m);
+    anunciar(m);
+  }, [anunciar]);
+  const audio = useAudio(onTextoVoz, onErroVoz);
+
+  const enviar = () => {
+    if (estaEnviando || (!texto.trim() && anexos.length === 0)) return;
     onEnviar(texto, anexos);
     setTexto('');
     setAnexos([]);
-    if (textareaRef.current) textareaRef.current.style.height = 'auto';
+    setErro('');
   };
 
-  const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
+  const onTecla = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
-      handleEnviar();
+      enviar();
     }
   };
 
-  const handleInput = (e: ChangeEvent<HTMLTextAreaElement>) => {
-    setTexto(e.target.value);
-    e.target.style.height = 'auto';
-    e.target.style.height = `${Math.min(e.target.scrollHeight, 200)}px`;
+  const anexar = async (lista: FileList | null) => {
+    if (!lista) return;
+    setErro('');
+    setEnviandoArquivo(true);
+    for (const f of Array.from(lista)) {
+      try {
+        const r = await uploadArquivo(f);
+        setAnexos((a) => [...a, { nome: r.nome, tipo: r.tipo, tamanho: f.size, texto: r.texto }]);
+        anunciar(r.preview);
+      } catch (e) {
+        setErro((e as Error).message);
+        anunciar((e as Error).message);
+      }
+    }
+    setEnviandoArquivo(false);
+    if (arquivoRef.current) arquivoRef.current.value = '';
   };
 
-  const handleFiles = (e: ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files) {
-      setAnexos(Array.from(e.target.files));
-    }
-  };
+  const botao = 'alvo flex items-center justify-center rounded-lg border-2 border-borda-suave text-xl hover:border-primaria disabled:opacity-50';
 
   return (
-    <div className="border-t border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-900">
-      {anexos.length > 0 && (
-        <div className="mb-2 flex flex-wrap gap-2">
-          {anexos.map((f, i) => (
-            <span
-              key={i}
-              className="inline-flex items-center gap-1 rounded-full bg-cutia-100 px-3 py-1 text-xs text-cutia-800 dark:bg-cutia-900 dark:text-cutia-200"
-            >
-              📎 {f.name}
-              <button
-                onClick={() => setAnexos(anexos.filter((_, idx) => idx !== i))}
-                className="ml-1 font-bold"
-              >
-                ×
-              </button>
-            </span>
-          ))}
+    <div className="border-t border-borda-suave bg-superficie px-3 py-3 sm:px-6">
+      <div className="mx-auto max-w-4xl">
+        <div className="mb-2 flex flex-wrap items-center gap-2 text-sm">
+          <label htmlFor={idPreset} className="font-bold">{t('entrada.preset')}</label>
+          <select id={idPreset} value={presetAtual} onChange={(e) => setPresetAtual(e.target.value)}
+            className="alvo rounded-lg border-2 border-borda bg-superficie px-2 text-texto">
+            <option value="">{t('entrada.preset.nenhum')}</option>
+            {presets.map((p) => (
+              <option key={p.id} value={p.id}>{p.nome}</option>
+            ))}
+          </select>
+          <span className="flex-1" />
+          <IndicadorContexto />
         </div>
-      )}
-      <div className="flex items-end gap-2 rounded-2xl border border-gray-300 bg-gray-50 p-2 dark:border-gray-600 dark:bg-gray-800">
-        <button
-          onClick={() => fileInputRef.current?.click()}
-          className="rounded-full p-2 text-gray-500 hover:bg-gray-200 dark:text-gray-400 dark:hover:bg-gray-700"
-          title="Anexar arquivo"
-        >
-          +
-        </button>
-        <input
-          type="file"
-          ref={fileInputRef}
-          className="hidden"
-          multiple
-          onChange={handleFiles}
-          accept="image/*,.pdf,audio/*"
-        />
-        <textarea
-          ref={textareaRef}
-          value={texto}
-          onChange={handleInput}
-          onKeyDown={handleKeyDown}
-          rows={1}
-          placeholder="Digite sua mensagem..."
-          className="max-h-[200px] flex-1 resize-none bg-transparent px-2 py-2 text-sm outline-none dark:text-gray-100"
-        />
-        <button
-          onClick={handleEnviar}
-          className={`rounded-full px-4 py-2 text-sm font-medium text-white ${
-            estaEnviando
-              ? 'bg-red-500 hover:bg-red-600'
-              : 'bg-cutia-600 hover:bg-cutia-700'
-          }`}
-        >
-          {estaEnviando ? 'Parar' : 'Enviar'}
-        </button>
+
+        {anexos.length > 0 && (
+          <ul className="mb-2 flex flex-wrap gap-2" aria-label={t('entrada.anexos')}>
+            {anexos.map((a, i) => (
+              <li key={`${a.nome}-${i}`} className="flex items-center gap-1 rounded-lg border border-borda px-2 text-sm">
+                {a.nome}
+                <button type="button" className="alvo rounded hover:bg-superficie-2"
+                  aria-label={t('entrada.remover.anexo', { nome: a.nome })}
+                  onClick={() => setAnexos((l) => l.filter((_, j) => j !== i))}>
+                  <span aria-hidden="true">×</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {erro && <p id={idErro} role="alert" className="mb-2 text-sm text-perigo">{erro}</p>}
+        {audio.estado !== 'parado' && (
+          <p className="mb-2 text-sm text-texto-suave">
+            {audio.estado === 'gravando' ? t('entrada.gravando') : t('entrada.transcrevendo')}
+          </p>
+        )}
+
+        <div className="flex flex-wrap items-end gap-2 sm:flex-nowrap">
+          <input ref={arquivoRef} type="file" className="sr-only" tabIndex={-1} aria-hidden="true"
+            accept="image/*,application/pdf,audio/*" multiple onChange={(e) => anexar(e.target.files)} />
+          <button type="button" className={botao} onClick={() => arquivoRef.current?.click()}
+            disabled={enviandoArquivo} aria-label={t('entrada.anexar')} title={t('entrada.anexar')}>
+            <span aria-hidden="true">📎</span>
+          </button>
+          <button type="button" className={botao}
+            onClick={audio.estado === 'gravando' ? audio.parar : audio.iniciar}
+            disabled={audio.estado === 'transcrevendo'}
+            aria-pressed={audio.estado === 'gravando'}
+            aria-label={audio.estado === 'gravando' ? t('entrada.parar.gravacao') : t('entrada.gravar')}
+            title={audio.estado === 'gravando' ? t('entrada.parar.gravacao') : t('entrada.gravar')}>
+            <span aria-hidden="true">{audio.estado === 'gravando' ? '⏹️' : '🎤'}</span>
+          </button>
+
+          <label htmlFor={idCampo} className="sr-only">{t('entrada.rotulo')}</label>
+          <textarea
+            id={idCampo}
+            ref={areaRef}
+            value={texto}
+            onChange={(e) => setTexto(e.target.value)}
+            onKeyDown={onTecla}
+            rows={2}
+            placeholder={t('entrada.placeholder')}
+            aria-describedby={erro ? idErro : undefined}
+            className="order-first min-h-[44px] w-full min-w-0 flex-1 basis-full resize-y rounded-lg sm:order-none sm:basis-0 border-2 border-borda bg-superficie px-3 py-2 text-texto placeholder:text-texto-suave"
+          />
+
+          <span className="flex-1 sm:hidden" aria-hidden="true" />
+          {estaEnviando ? (
+            <button type="button" onClick={onParar}
+              className="alvo rounded-lg border-2 border-perigo px-4 font-bold text-perigo hover:bg-superficie-2">
+              <span aria-hidden="true">⏹️ </span>{t('entrada.parar')}
+            </button>
+          ) : (
+            <button type="button" onClick={enviar} disabled={!texto.trim() && anexos.length === 0}
+              className="alvo rounded-lg bg-primaria px-4 font-bold text-primaria-texto hover:bg-primaria-forte disabled:opacity-50">
+              <span aria-hidden="true">➤ </span>{t('entrada.enviar')}
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );
-}
+});

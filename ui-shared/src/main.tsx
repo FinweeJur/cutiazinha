@@ -1,17 +1,22 @@
-import { StrictMode } from 'react'
-import { createRoot } from 'react-dom/client'
-import './index.css'
-import App from './App.tsx'
-import { resolverApiBase } from './api/wails.ts'
+import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
+import '@fontsource/atkinson-hyperlegible/400.css';
+import '@fontsource/atkinson-hyperlegible/700.css';
+import './index.css';
+import App from './App.tsx';
+import { resolverApiBase } from './api/wails.ts';
 
 async function iniciar() {
-  await resolverApiBase();
-
+  try {
+    await resolverApiBase();
+  } catch {
+    /* sem core: a interface mostra o aviso de conexão */
+  }
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
       <App />
     </StrictMode>,
-  )
+  );
 }
 
 iniciar();

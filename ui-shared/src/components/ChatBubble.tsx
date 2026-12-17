@@ -1,42 +1,101 @@
+import { memo, useState } from 'react';
 import type { Mensagem } from '../types';
-import { ProviderBadge } from './ProviderBadge';
+import { useT } from '../i18n';
+import { Markdown } from './Markdown';
 
 interface Props {
   mensagem: Mensagem;
+  respondendo: boolean;
+  falando: boolean;
+  podeFalar: boolean;
+  onOuvir: () => void;
+  onPararOuvir: () => void;
 }
 
-export function ChatBubble({ mensagem }: Props) {
-  const isUser = mensagem.papel === 'user';
-  const isSystem = mensagem.papel === 'system';
+function ChatBubbleBase({ mensagem, respondendo, falando, podeFalar, onOuvir, onPararOuvir }: Props) {
+  const t = useT();
+  const [copiado, setCopiado] = useState(false);
+  const ehPessoa = mensagem.papel === 'user';
 
-  if (isSystem) return null;
+  const copiar = async () => {
+    try {
+      await navigator.clipboard.writeText(mensagem.conteudo);
+      setCopiado(true);
+      setTimeout(() => setCopiado(false), 2000);
+    } catch {
+      /* área de transferência bloqueada */
+    }
+  };
 
   return (
-    <div className={`flex w-full ${isUser ? 'justify-end' : 'justify-start'}`}>
+    <article
+      className={`flex ${ehPessoa ? 'justify-end' : 'justify-start'}`}
+      aria-label={ehPessoa ? t('msg.voce') : t('msg.cutia')}
+      aria-busy={respondendo || undefined}
+    >
       <div
-        className={`max-w-[85%] md:max-w-[70%] rounded-2xl px-4 py-3 ${
-          isUser
-            ? 'bg-cutia-600 text-white rounded-br-none'
-            : 'bg-gray-100 text-gray-900 dark:bg-gray-800 dark:text-gray-100 rounded-bl-none'
+        className={`max-w-[92%] rounded-2xl border px-4 py-3 sm:max-w-[80%] ${
+          ehPessoa
+            ? 'rounded-br-sm border-transparent bg-balao-usuario text-balao-usuario-texto'
+            : 'rounded-bl-sm border-borda-suave bg-superficie text-texto'
         }`}
       >
-        <div className="whitespace-pre-wrap text-sm md:text-base">{mensagem.conteudo}</div>
+        <h2 className="sr-only">{ehPessoa ? t('msg.voce') : t('msg.cutia')}</h2>
+
         {mensagem.anexos && mensagem.anexos.length > 0 && (
-          <div className="mt-2 flex flex-wrap gap-2">
-            {mensagem.anexos.map((a, i) => (
-              <span
-                key={i}
-                className="inline-flex items-center rounded-full bg-white/20 px-2 py-1 text-xs"
-              >
-                📎 {a.nome}
-              </span>
+          <ul className="mb-2 flex flex-wrap gap-1" aria-label={t('entrada.anexos')}>
+            {mensagem.anexos.map((a) => (
+              <li key={a.nome} className="rounded border border-current px-2 py-0.5 text-sm">
+                {t('msg.anexo', { nome: a.nome })}
+              </li>
             ))}
+          </ul>
+        )}
+
+        {ehPessoa ? (
+          <p className="whitespace-pre-wrap break-words">{mensagem.conteudo}</p>
+        ) : mensagem.conteudo ? (
+          <Markdown texto={mensagem.conteudo} />
+        ) : respondendo ? (
+          <p className="text-texto-suave">
+            <span aria-hidden="true" className="inline-block animate-pulse">●●●</span>
+            <span className="sr-only">{t('status.respondendo')}</span>
+          </p>
+        ) : null}
+
+        {mensagem.erro && (
+          <p role="alert" className="mt-2 rounded-lg border-2 border-perigo px-3 py-2 text-perigo">
+            <span aria-hidden="true">⚠️ </span>
+            {mensagem.erro}
+          </p>
+        )}
+
+        {!ehPessoa && mensagem.conteudo && !respondendo && (
+          <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-borda-suave pt-2 text-sm">
+            {mensagem.provedor && (
+              <span className="rounded-full border border-borda px-2 py-0.5 text-texto-suave">
+                <span aria-hidden="true">{mensagem.provedorLocal ? '🏠 ' : '☁️ '}</span>
+                {t('msg.provedor', { nome: mensagem.provedor })}
+                {mensagem.provedorLocal !== undefined && ` (${mensagem.provedorLocal ? t('msg.local') : t('msg.remoto')})`}
+              </span>
+            )}
+            <span className="flex-1" />
+            {podeFalar && (
+              <button type="button" onClick={falando ? onPararOuvir : onOuvir} aria-pressed={falando}
+                className="alvo rounded-lg px-2 hover:bg-superficie-2">
+                <span aria-hidden="true">{falando ? '⏹️ ' : '🔊 '}</span>
+                {falando ? t('msg.parar.ouvir') : t('msg.ouvir')}
+              </button>
+            )}
+            <button type="button" onClick={copiar} className="alvo rounded-lg px-2 hover:bg-superficie-2">
+              <span aria-hidden="true">{copiado ? '✅ ' : '📋 '}</span>
+              {copiado ? t('msg.copiado') : t('msg.copiar')}
+            </button>
           </div>
         )}
-        <div className="mt-1 flex justify-end">
-          <ProviderBadge provedor={mensagem.provedor} />
-        </div>
       </div>
-    </div>
+    </article>
   );
 }
+
+export const ChatBubble = memo(ChatBubbleBase);

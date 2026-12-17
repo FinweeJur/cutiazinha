@@ -1,113 +1,87 @@
-import { useState } from 'react';
-import { useConfig } from '../hooks/useConfig';
+import { useEffect, useState } from 'react';
+import { useAppStore } from '../store/useAppStore';
+import { useSalvarConfig } from '../hooks/useConfig';
+import { idiomasDisponiveis, useT } from '../i18n';
+import type { Config } from '../types';
+import { Modal } from './Modal';
+import { Abas } from './config/Abas';
+import { CampoSelect, botaoPrimario, botaoSecundario } from './config/Campos';
+import { PainelAcessibilidade } from './config/PainelAcessibilidade';
+import { PainelFerramentas } from './config/PainelFerramentas';
+import { PainelPrivacidade } from './config/PainelPrivacidade';
+import { PainelProvedores } from './config/PainelProvedores';
 
-interface Props {
-  aberto: boolean;
-  onFechar: () => void;
-}
+export function ConfigModal({ aberto, onFechar, abaInicial = 'geral' }: { aberto: boolean; onFechar: () => void; abaInicial?: string }) {
+  const t = useT();
+  const config = useAppStore((s) => s.config);
+  const anunciar = useAppStore((s) => s.anunciar);
+  const salvarConfig = useSalvarConfig();
+  const [rascunho, setRascunho] = useState<Config>(config);
+  const [aba, setAba] = useState(abaInicial);
+  const [erro, setErro] = useState('');
+  const [salvando, setSalvando] = useState(false);
 
-export function ConfigModal({ aberto, onFechar }: Props) {
-  const { config, salvar, idioma } = useConfig();
-  const [form, setForm] = useState({ ...config });
+  useEffect(() => {
+    if (aberto) {
+      setRascunho(config);
+      setErro('');
+      setAba(abaInicial);
+    }
+    // Reinicia o rascunho só ao abrir.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [aberto]);
 
-  if (!aberto) return null;
+  const mudar = (chave: string, valor: string) => setRascunho((r) => ({ ...r, [chave]: valor }));
 
-  const handleSalvar = async () => {
-    await salvar(form);
-    onFechar();
+  const salvar = async () => {
+    const mudancas: Config = {};
+    for (const [k, v] of Object.entries(rascunho)) {
+      if (k.startsWith('a11y_')) continue; // já salvas na hora
+      if (config[k] !== v) mudancas[k] = v;
+    }
+    setSalvando(true);
+    setErro('');
+    try {
+      if (Object.keys(mudancas).length > 0) await salvarConfig(mudancas);
+      anunciar(t('config.salvo'));
+      onFechar();
+    } catch (e) {
+      setErro((e as Error).message);
+    } finally {
+      setSalvando(false);
+    }
   };
 
-  const update = (chave: string, valor: string) => {
-    setForm((f) => ({ ...f, [chave]: valor }));
-  };
+  const geral = (
+    <div>
+      <CampoSelect rotulo={t('config.idioma')} valor={rascunho.idioma || 'pt-BR'} onMudar={(v) => mudar('idioma', v)}
+        opcoes={idiomasDisponiveis.map((i) => ({ valor: i.codigo, rotulo: i.nome }))} />
+      <CampoSelect rotulo={t('config.roteamento')} valor={rascunho.roteamento_modo || 'auto'} onMudar={(v) => mudar('roteamento_modo', v)}
+        ajuda={t('config.roteamento.ajuda')}
+        opcoes={[
+          { valor: 'local', rotulo: t('config.roteamento.local') },
+          { valor: 'auto', rotulo: t('config.roteamento.auto') },
+          { valor: 'remoto', rotulo: t('config.roteamento.remoto') },
+        ]} />
+    </div>
+  );
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-      <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl dark:bg-gray-800">
-        <h2 className="mb-4 text-xl font-bold text-gray-900 dark:text-white">Configurações</h2>
-
-        <div className="space-y-4">
-          <div>
-            <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">Idioma</label>
-            <select
-              value={form.idioma || idioma}
-              onChange={(e) => update('idioma', e.target.value)}
-              className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 dark:border-gray-600 dark:bg-gray-700 dark:text-white"
-            >
-              <option value="pt-BR">Português (Brasil)</option>
-              <option value="es">Espanhol</option>
-            </select>
-          </div>
-
-          <div>
-            <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">Modo de roteamento</label>
-            <select
-              value={form.roteamento_modo || 'auto'}
-              onChange={(e) => update('roteamento_modo', e.target.value)}
-              className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 dark:border-gray-600 dark:bg-gray-700 dark:text-white"
-            >
-              <option value="auto">Automático</option>
-              <option value="local">Sempre local</option>
-              <option value="remoto">Sempre remoto</option>
-            </select>
-          </div>
-
-          <div>
-            <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">DeepSeek API Key</label>
-            <input
-              type="password"
-              value={form.deepseek_api_key || ''}
-              onChange={(e) => update('deepseek_api_key', e.target.value)}
-              className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 dark:border-gray-600 dark:bg-gray-700 dark:text-white"
-            />
-          </div>
-
-          <div>
-            <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">Maritaca API Key</label>
-            <input
-              type="password"
-              value={form.maritaca_api_key || ''}
-              onChange={(e) => update('maritaca_api_key', e.target.value)}
-              className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 dark:border-gray-600 dark:bg-gray-700 dark:text-white"
-            />
-          </div>
-
-          <div>
-            <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">URL Ollama</label>
-            <input
-              type="text"
-              value={form.ollama_base_url || 'http://localhost:11434'}
-              onChange={(e) => update('ollama_base_url', e.target.value)}
-              className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 dark:border-gray-600 dark:bg-gray-700 dark:text-white"
-            />
-          </div>
-
-          <div>
-            <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">Modelo remoto</label>
-            <input
-              type="text"
-              value={form.modelo_remoto || 'deepseek-chat'}
-              onChange={(e) => update('modelo_remoto', e.target.value)}
-              className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 dark:border-gray-600 dark:bg-gray-700 dark:text-white"
-            />
-          </div>
-        </div>
-
-        <div className="mt-6 flex justify-end gap-2">
-          <button
-            onClick={onFechar}
-            className="rounded-lg px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-700"
-          >
-            Cancelar
-          </button>
-          <button
-            onClick={handleSalvar}
-            className="rounded-lg bg-cutia-600 px-4 py-2 text-sm font-medium text-white hover:bg-cutia-700"
-          >
-            Salvar
-          </button>
-        </div>
-      </div>
-    </div>
+    <Modal aberto={aberto} titulo={t('config.titulo')} onFechar={onFechar} largura="max-w-3xl"
+      rodape={
+        <>
+          {erro && <p role="alert" className="mr-auto self-center text-perigo">{erro}</p>}
+          <button type="button" className={botaoSecundario} onClick={onFechar}>{t('config.cancelar')}</button>
+          <button type="button" className={botaoPrimario} onClick={salvar} disabled={salvando}>{t('config.salvar')}</button>
+        </>
+      }>
+      <Abas ativa={aba} onTrocar={setAba} abas={[
+        { id: 'geral', rotulo: t('config.aba.geral'), conteudo: geral },
+        { id: 'provedores', rotulo: t('config.aba.provedores'), conteudo: <PainelProvedores rascunho={rascunho} mudar={mudar} original={config} /> },
+        { id: 'ferramentas', rotulo: t('config.aba.ferramentas'), conteudo: <PainelFerramentas rascunho={rascunho} mudar={mudar} /> },
+        { id: 'acessibilidade', rotulo: t('config.aba.acessibilidade'), conteudo: <PainelAcessibilidade rascunho={rascunho} mudar={mudar} /> },
+        { id: 'privacidade', rotulo: t('config.aba.privacidade'), conteudo: <PainelPrivacidade rascunho={rascunho} mudar={mudar} /> },
+      ]} />
+    </Modal>
   );
 }

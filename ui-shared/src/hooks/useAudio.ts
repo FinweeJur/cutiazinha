@@ -1,47 +1,54 @@
-import { useState, useRef, useCallback } from 'react';
+import { useCallback, useRef, useState } from 'react';
+import { transcreverAudio } from '../api/api';
 
-export function useAudio() {
-  const [gravando, setGravando] = useState(false);
-  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
-  const chunksRef = useRef<Blob[]>([]);
+export type EstadoAudio = 'parado' | 'gravando' | 'transcrevendo';
 
-  const iniciarGravacao = useCallback(async () => {
+/**
+ * Grava a voz no navegador e envia ao core para transcrever
+ * com o whisper.cpp local (nenhum áudio vai para a nuvem).
+ */
+export function useAudio(onTexto: (texto: string) => void, onErro: (msg: string) => void) {
+  const [estado, setEstado] = useState<EstadoAudio>('parado');
+  const gravador = useRef<MediaRecorder | null>(null);
+  const pedacos = useRef<Blob[]>([]);
+
+  const iniciar = useCallback(async () => {
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+      onErro('Seu navegador não permite gravar áudio aqui.');
+      return;
+    }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const recorder = new MediaRecorder(stream);
-      chunksRef.current = [];
-
-      recorder.ondataavailable = (e) => {
-        if (e.data.size > 0) chunksRef.current.push(e.data);
+      const rec = new MediaRecorder(stream);
+      pedacos.current = [];
+      rec.ondataavailable = (e) => {
+        if (e.data.size > 0) pedacos.current.push(e.data);
       };
-
-      recorder.onstop = () => {
-        const _blob = new Blob(chunksRef.current, { type: 'audio/webm' });
-        // Aqui a UI pode enviar o _blob como File para o backend.
-        void _blob;
+      rec.onstop = async () => {
         stream.getTracks().forEach((t) => t.stop());
+        const audio = new Blob(pedacos.current, { type: rec.mimeType || 'audio/webm' });
+        setEstado('transcrevendo');
+        try {
+          const texto = await transcreverAudio(audio);
+          if (texto.trim()) onTexto(texto.trim());
+        } catch (e) {
+          onErro((e as Error).message);
+        } finally {
+          setEstado('parado');
+        }
       };
-
-      recorder.start();
-      mediaRecorderRef.current = recorder;
-      setGravando(true);
+      gravador.current = rec;
+      rec.start();
+      setEstado('gravando');
     } catch {
-      setGravando(false);
+      onErro('Não consegui acessar o microfone. Verifique a permissão do navegador.');
+      setEstado('parado');
     }
+  }, [onTexto, onErro]);
+
+  const parar = useCallback(() => {
+    if (gravador.current && gravador.current.state !== 'inactive') gravador.current.stop();
   }, []);
 
-  const pararGravacao = useCallback(() => {
-    mediaRecorderRef.current?.stop();
-    setGravando(false);
-  }, []);
-
-  const falar = useCallback((texto: string) => {
-    if ('speechSynthesis' in window) {
-      const utterance = new SpeechSynthesisUtterance(texto);
-      utterance.lang = 'pt-BR';
-      window.speechSynthesis.speak(utterance);
-    }
-  }, []);
-
-  return { gravando, iniciarGravacao, pararGravacao, falar };
+  return { estado, iniciar, parar };
 }

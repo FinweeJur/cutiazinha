@@ -1,118 +1,132 @@
-import type { Config, Sugestao, ProviderInfo } from '../types';
+import type {
+  Config, Conversa, MensagemSalva, Placar, Preset, ProviderInfo, ServidorMCP, Skill, Sugestao,
+} from '../types';
+import { lerSSE, type EventoSSE } from './sse';
+import { pegaToken } from './wails';
 
-async function apiBase(): Promise<string> {
+export class ErroAPI extends Error {
+  status: number;
+  constructor(mensagem: string, status: number) {
+    super(mensagem);
+    this.status = status;
+  }
+}
+
+function base(): string {
   return window.__CUTIAZINHA_API_BASE__ || '';
 }
 
-async function fetchJSON<T>(url: string, options?: RequestInit): Promise<T> {
-  const base = await apiBase();
-  const resp = await fetch(`${base}${url}`, {
-    headers: { 'Content-Type': 'application/json' },
-    ...options,
-  });
-  if (!resp.ok) {
-    const err = await resp.json().catch(() => ({ erro: 'Erro desconhecido' }));
-    throw new Error(err.erro || `HTTP ${resp.status}`);
-  }
-  return resp.json();
+function cabecalhos(extra?: HeadersInit): Headers {
+  const h = new Headers(extra);
+  const token = pegaToken();
+  if (token) h.set('Authorization', `Bearer ${token}`);
+  return h;
 }
 
-export async function fetchConfig(): Promise<Config> {
-  return fetchJSON<Config>('/api/config');
+async function erroDaResposta(resp: Response): Promise<ErroAPI> {
+  const corpo = await resp.json().catch(() => ({ erro: `HTTP ${resp.status}` }));
+  return new ErroAPI(corpo.erro || `HTTP ${resp.status}`, resp.status);
 }
 
-export async function saveConfig(config: Config): Promise<void> {
-  await fetchJSON('/api/config', {
-    method: 'POST',
-    body: JSON.stringify(config),
-  });
+async function fetchJSON<T>(url: string, options: RequestInit = {}): Promise<T> {
+  const headers = cabecalhos(options.headers);
+  if (options.body && !(options.body instanceof FormData)) headers.set('Content-Type', 'application/json');
+  const resp = await fetch(`${base()}${url}`, { ...options, headers });
+  if (!resp.ok) throw await erroDaResposta(resp);
+  return resp.json() as Promise<T>;
 }
 
-export async function fetchSugestoes(idioma: string): Promise<Sugestao[]> {
-  return fetchJSON<Sugestao[]>(`/api/sugestoes?idioma=${encodeURIComponent(idioma)}`);
+const json = (corpo: unknown): RequestInit => ({ method: 'POST', body: JSON.stringify(corpo) });
+
+// --- config ---
+export const fetchConfig = () => fetchJSON<Config>('/api/config');
+export const saveConfig = (c: Config) => fetchJSON('/api/config', json(c));
+export const fetchSugestoes = (idioma: string) =>
+  fetchJSON<Sugestao[]>(`/api/sugestoes?idioma=${encodeURIComponent(idioma)}`);
+export const fetchProviders = () => fetchJSON<ProviderInfo[]>('/api/providers');
+
+// --- conversas ---
+export const listarConversas = () => fetchJSON<Conversa[]>('/api/conversas');
+export const pegarConversa = (id: string) =>
+  fetchJSON<Conversa & { tokensEntrada: number; tokensSaida: number; mensagens: number }>(`/api/conversas/${encodeURIComponent(id)}`);
+export const listarMensagens = (id: string) =>
+  fetchJSON<MensagemSalva[]>(`/api/conversas/${encodeURIComponent(id)}/mensagens`);
+export const renomearConversa = (id: string, titulo: string) =>
+  fetchJSON(`/api/conversas/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ titulo }) });
+export const apagarConversa = (id: string) =>
+  fetchJSON(`/api/conversas/${encodeURIComponent(id)}`, { method: 'DELETE' });
+export const exportarConversas = (senha: string) => fetchJSON<unknown>('/api/exportar', json({ senha }));
+export const importarConversas = (dados: unknown, senha: string) =>
+  fetchJSON<{ importadas: number; ignoradas: number }>('/api/importar', json({ ...(dados as object), senha }));
+
+// --- presets, skills, MCP ---
+export const listarPresets = () => fetchJSON<Preset[]>('/api/presets');
+export const listarSkills = () => fetchJSON<Skill[]>('/api/skills');
+export const ativarSkill = (nome: string, ativa: boolean) =>
+  fetchJSON(`/api/skills/${encodeURIComponent(nome)}`, { method: 'PATCH', body: JSON.stringify({ ativa }) });
+export const listarMCP = () => fetchJSON<ServidorMCP[]>('/api/mcp');
+export const salvarMCP = (s: ServidorMCP) => fetchJSON<ServidorMCP>('/api/mcp', json(s));
+export const apagarMCP = (nome: string) => fetchJSON(`/api/mcp/${encodeURIComponent(nome)}`, { method: 'DELETE' });
+export const testarMCP = (nome: string) => fetchJSON<{ ferramentas: string[] }>('/api/mcp/testar', json({ nome }));
+
+// --- aprovação de ferramentas ---
+export const responderAprovacao = (id: string, aprovado: boolean) =>
+  fetchJSON(`/api/aprovacao/${encodeURIComponent(id)}`, json({ aprovado }));
+
+// --- comparar ---
+export const votar = (id: string, rotulo: string) =>
+  fetchJSON<{ vencedor: string; revelacao: Record<string, string> }>(`/api/comparar/${encodeURIComponent(id)}/voto`, json({ rotulo }));
+export const placar = () => fetchJSON<Placar[]>('/api/comparar/placar');
+
+// --- arquivos ---
+export async function uploadArquivo(file: File): Promise<{ nome: string; tipo: string; preview: string; texto?: string }> {
+  const form = new FormData();
+  form.append('arquivo', file);
+  return fetchJSON('/api/upload', { method: 'POST', body: form });
 }
 
-export async function fetchProviders(): Promise<ProviderInfo[]> {
-  return fetchJSON<ProviderInfo[]>('/api/providers');
+export async function transcreverAudio(audio: Blob): Promise<string> {
+  const form = new FormData();
+  form.append('audio', audio, 'voz.webm');
+  const r = await fetchJSON<{ texto: string }>('/api/transcrever', { method: 'POST', body: form });
+  return r.texto;
 }
 
-export async function uploadArquivo(file: File): Promise<{ nome: string; tipo: string; preview: string }> {
-  const base = await apiBase();
-  const formData = new FormData();
-  formData.append('arquivo', file);
-  const resp = await fetch(`${base}/api/upload`, {
-    method: 'POST',
-    body: formData,
-  });
-  if (!resp.ok) {
-    const err = await resp.json().catch(() => ({ erro: 'Erro no upload' }));
-    throw new Error(err.erro || `HTTP ${resp.status}`);
-  }
-  return resp.json();
-}
-
-export function streamChat(
-  mensagens: { role: string; content: string }[],
-  modelo: string,
-  onDelta: (delta: string) => void,
-  onDone: () => void,
-  onError: (err: string) => void
+/**
+ * Abre um stream SSE (POST). Devolve uma função para cancelar.
+ * onFim é chamado sempre ao terminar (com erro ou não).
+ */
+export function streamSSE(
+  caminho: string,
+  corpo: unknown,
+  onEvento: (ev: EventoSSE) => void,
+  onErro: (mensagem: string, status?: number) => void,
+  onFim: () => void,
 ): () => void {
   const abort = new AbortController();
-
-  const base = await apiBase();
-  fetch(`${base}/api/chat/stream`, {
-    method: 'POST',
-    signal: abort.signal,
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ modelo, mensagens }),
-  }).then(async (resp) => {
-    if (!resp.ok) {
-      const err = await resp.json().catch(() => ({ erro: 'Erro no chat' }));
-      onError(err.erro || `HTTP ${resp.status}`);
-      return;
-    }
-    const reader = resp.body?.getReader();
-    if (!reader) {
-      onError('stream não disponível');
-      return;
-    }
-
-    const decoder = new TextDecoder();
-    let buffer = '';
-
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      buffer += decoder.decode(value, { stream: true });
-      const lines = buffer.split('\n');
-      buffer = lines.pop() || '';
-
-      for (const line of lines) {
-        if (line.startsWith('data: ')) {
-          const data = line.slice(6);
-          if (data === '[DONE]') {
-            onDone();
-            return;
-          }
-          onDelta(data);
-        } else if (line.startsWith('event: erro')) {
-          // próxima linha terá data: erro
-        } else if (line.startsWith('data:')) {
-          const data = line.slice(5).trim();
-          if (data && data !== '[DONE]') {
-            onError(data);
-            return;
-          }
-        }
+  (async () => {
+    try {
+      const resp = await fetch(`${base()}${caminho}`, {
+        method: 'POST',
+        signal: abort.signal,
+        headers: cabecalhos({ 'Content-Type': 'application/json', Accept: 'text/event-stream' }),
+        body: JSON.stringify(corpo),
+      });
+      if (!resp.ok) {
+        const e = await erroDaResposta(resp);
+        onErro(e.message, e.status);
+        return;
       }
+      if (!resp.body) {
+        onErro('stream indisponível');
+        return;
+      }
+      await lerSSE(resp.body, onEvento);
+    } catch (err) {
+      if ((err as Error).name !== 'AbortError') onErro((err as Error).message);
+    } finally {
+      onFim();
     }
-    onDone();
-  }).catch((err) => {
-    if (err.name !== 'AbortError') {
-      onError(err.message);
-    }
-  });
-
+  })();
   return () => abort.abort();
 }
