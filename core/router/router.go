@@ -170,6 +170,8 @@ func (s *Servidor) Rotas() http.Handler {
 
 	mux.HandleFunc("GET /api/sugestoes", s.sugestoes)
 	mux.HandleFunc("GET /api/providers", s.providers)
+	mux.HandleFunc("GET /api/local/estado", s.estadoLocal)
+	mux.HandleFunc("POST /api/local/baixar", s.baixarModelo)
 	mux.HandleFunc("POST /api/upload", s.upload)
 	mux.HandleFunc("POST /api/transcrever", s.transcrever)
 

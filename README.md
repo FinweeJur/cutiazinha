@@ -54,6 +54,7 @@
 
 - 💬 **Chat em streaming** com **histórico salvo e cifrado** (renomear, apagar, exportar e importar).
 - 🏠 **Local primeiro**: Ollama ou llama.cpp no seu computador; nuvem só se você quiser (Maritaca/Sabiá 🇧🇷, DeepSeek ou qualquer servidor compatível com OpenAI).
+- 🧭 **Assistente de primeiro uso**: procura o Ollama, ensina a instalar (Windows, macOS, Linux) e **baixa um modelo leve pela própria interface**, com barra de progresso. Sem terminal.
 - 🔁 **Fallback automático**: se um provedor cai, tenta o próximo. No modo local, **nunca** vai para a nuvem.
 - 📊 **Uso de tokens** por conversa.
 - 🧩 **Skills** (`SKILL.md`), **MCP** e **busca web livre** (DuckDuckGo ou SearXNG), com **aprovação humana** para ferramentas sensíveis.

@@ -11,7 +11,9 @@ import { PainelFerramentas } from './config/PainelFerramentas';
 import { PainelPrivacidade } from './config/PainelPrivacidade';
 import { PainelProvedores } from './config/PainelProvedores';
 
-export function ConfigModal({ aberto, onFechar, abaInicial = 'geral' }: { aberto: boolean; onFechar: () => void; abaInicial?: string }) {
+export function ConfigModal({ aberto, onFechar, abaInicial = 'geral', onAbrirAssistente }: {
+  aberto: boolean; onFechar: () => void; abaInicial?: string; onAbrirAssistente?: () => void;
+}) {
   const t = useT();
   const config = useAppStore((s) => s.config);
   const anunciar = useAppStore((s) => s.anunciar);
@@ -77,7 +79,7 @@ export function ConfigModal({ aberto, onFechar, abaInicial = 'geral' }: { aberto
       }>
       <Abas ativa={aba} onTrocar={setAba} abas={[
         { id: 'geral', rotulo: t('config.aba.geral'), conteudo: geral },
-        { id: 'provedores', rotulo: t('config.aba.provedores'), conteudo: <PainelProvedores rascunho={rascunho} mudar={mudar} original={config} /> },
+        { id: 'provedores', rotulo: t('config.aba.provedores'), conteudo: <PainelProvedores rascunho={rascunho} mudar={mudar} original={config} onAbrirAssistente={onAbrirAssistente} /> },
         { id: 'ferramentas', rotulo: t('config.aba.ferramentas'), conteudo: <PainelFerramentas rascunho={rascunho} mudar={mudar} /> },
         { id: 'acessibilidade', rotulo: t('config.aba.acessibilidade'), conteudo: <PainelAcessibilidade rascunho={rascunho} mudar={mudar} /> },
         { id: 'privacidade', rotulo: t('config.aba.privacidade'), conteudo: <PainelPrivacidade rascunho={rascunho} mudar={mudar} /> },

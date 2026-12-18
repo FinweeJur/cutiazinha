@@ -2,15 +2,16 @@ import { useEffect, useState } from 'react';
 import { fetchProviders } from '../../api/api';
 import { useT } from '../../i18n';
 import type { Config, ProviderInfo } from '../../types';
-import { CampoMarcar, CampoSelect, CampoTexto } from './Campos';
+import { CampoMarcar, CampoSelect, CampoTexto, botaoSecundario } from './Campos';
 
 interface Props {
   rascunho: Config;
   mudar: (chave: string, valor: string) => void;
   original: Config;
+  onAbrirAssistente?: () => void;
 }
 
-export function PainelProvedores({ rascunho, mudar, original }: Props) {
+export function PainelProvedores({ rascunho, mudar, original, onAbrirAssistente }: Props) {
   const t = useT();
   const [provedores, setProvedores] = useState<ProviderInfo[]>([]);
   useEffect(() => {
@@ -27,6 +28,14 @@ export function PainelProvedores({ rascunho, mudar, original }: Props) {
 
   return (
     <div>
+      {onAbrirAssistente && (
+        <div className="mb-4">
+          <button type="button" className={botaoSecundario} onClick={onAbrirAssistente} aria-describedby="ajuda-assistente">
+            <span aria-hidden="true">🧭 </span>{t('pu.abrir')}
+          </button>
+          <p id="ajuda-assistente" className="mt-1 text-sm text-texto-suave">{t('pu.abrir.ajuda')}</p>
+        </div>
+      )}
       {provedores.length > 0 && (
         <section className="mb-4 rounded-lg border-2 border-borda-suave p-3" aria-labelledby="titulo-ativos">
           <h3 id="titulo-ativos" className="font-bold">{t('config.provedores.ativos')}</h3>

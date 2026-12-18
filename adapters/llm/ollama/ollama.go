@@ -9,13 +9,19 @@ import (
 	"cutiazinha/core/interfaces"
 )
 
+// URLPadrao é onde o Ollama escuta quando instalado no próprio computador.
+const URLPadrao = "http://localhost:11434"
+
+// ModeloPadrao é leve (cerca de 2 GB) e roda em computadores modestos.
+const ModeloPadrao = "llama3.2:3b"
+
 // Novo cria um adapter Ollama.
 func Novo(baseURL, modelo string) interfaces.ILLM {
 	if baseURL == "" {
-		baseURL = "http://localhost:11434"
+		baseURL = URLPadrao
 	}
 	if modelo == "" {
-		modelo = "llama3.2:3b"
+		modelo = ModeloPadrao
 	}
 	return llm.NovoClienteOpenAI(llm.ConfigOpenAI{
 		BaseURL: strings.TrimSuffix(baseURL, "/") + "/v1",

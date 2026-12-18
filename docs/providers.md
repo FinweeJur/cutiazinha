@@ -12,6 +12,14 @@ O Ollama roda modelos de IA localmente no seu computador.
 
 ### Instalação
 
+O jeito mais fácil é o **assistente de primeiro uso** 🧭. Ele abre sozinho na primeira vez e também fica em **Configurações → Provedores → Assistente do modelo local**:
+
+- procura o Ollama em `http://localhost:11434` (ou no endereço de outro computador da casa) e verifica de novo a cada 5 segundos;
+- mostra como instalar no seu sistema;
+- baixa um modelo recomendado com barra de progresso: `llama3.2:3b` (padrão, ~2 GB), `qwen2.5:3b` (~2 GB, bom em português) ou `gemma3:4b` (~3,3 GB, pede 8 GB de RAM).
+
+Quem prefere o terminal:
+
 1. Acesse [ollama.com](https://ollama.com) e instale para o seu sistema.
 2. Baixe um modelo:
    ```bash

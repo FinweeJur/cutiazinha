@@ -108,3 +108,24 @@ export interface Placar {
   vitorias: number;
   disputas: number;
 }
+
+export interface ModeloLocal {
+  nome: string;
+  tamanho: number;
+}
+
+export interface EstadoLocal {
+  ollama: {
+    url: string;
+    rodando: boolean;
+    versao?: string;
+    modelos: ModeloLocal[];
+    modelo_configurado: string;
+    modelo_pronto: boolean;
+    local: boolean;
+  };
+  llamacpp?: { url: string; rodando: boolean };
+  modo: 'local' | 'auto' | 'remoto';
+  concluido: boolean;
+  pronto: boolean;
+}

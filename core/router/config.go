@@ -40,6 +40,7 @@ var chavesPermitidas = map[string]func(string) error{
 	"ferramentas_ativas":     umDe("0", "1"),
 	"skills_ativas":          nil,
 	"vlibras_ativo":          umDe("0", "1"),
+	"primeiro_uso_concluido": umDe("0", "1"),
 }
 
 func umDe(opcoes ...string) func(string) error {

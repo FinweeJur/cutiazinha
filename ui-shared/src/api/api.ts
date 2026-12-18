@@ -1,5 +1,5 @@
 import type {
-  Config, Conversa, MensagemSalva, Placar, Preset, ProviderInfo, ServidorMCP, Skill, Sugestao,
+  Config, Conversa, EstadoLocal, MensagemSalva, Placar, Preset, ProviderInfo, ServidorMCP, Skill, Sugestao,
 } from '../types';
 import { lerSSE, type EventoSSE } from './sse';
 import { pegaToken } from './wails';
@@ -44,6 +44,7 @@ export const saveConfig = (c: Config) => fetchJSON('/api/config', json(c));
 export const fetchSugestoes = (idioma: string) =>
   fetchJSON<Sugestao[]>(`/api/sugestoes?idioma=${encodeURIComponent(idioma)}`);
 export const fetchProviders = () => fetchJSON<ProviderInfo[]>('/api/providers');
+export const estadoLocal = () => fetchJSON<EstadoLocal>('/api/local/estado');
 
 // --- conversas ---
 export const listarConversas = () => fetchJSON<Conversa[]>('/api/conversas');

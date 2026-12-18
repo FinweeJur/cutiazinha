@@ -36,6 +36,9 @@ func EhLocal(p interfaces.ILLM) bool {
 	return false
 }
 
+// URLLocal é a versão exportada de urlLocal (usada na tela de primeiro uso).
+func URLLocal(bruta string) bool { return urlLocal(bruta) }
+
 // urlLocal diz se a URL aponta para a própria máquina ou para a rede local
 // (IP privado, ex.: um servidor Ollama em casa). URL vazia = padrão localhost.
 // Nomes de domínio (exceto localhost) contam como remotos: não dá para saber

@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomBytes } from 'node:crypto';
+import { createServer } from 'node:http';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
@@ -58,6 +59,31 @@ async function captura(page, nome) {
   mkdirSync(capturas, { recursive: true });
   await page.screenshot({ path: join(capturas, `${nome}.png`) });
 }
+
+// Ollama falso: responde versão, lista de modelos e um download com progresso.
+const modelosFalsos = [];
+const ollamaFalso = createServer((req, res) => {
+  if (req.url === '/api/version') return res.end('{"version":"0.9.0"}');
+  if (req.url === '/api/tags') return res.end(JSON.stringify({ models: modelosFalsos.map((name) => ({ name, size: 2e9 })) }));
+  if (req.url === '/api/pull' && req.method === 'POST') {
+    let corpo = '';
+    req.on('data', (d) => (corpo += d));
+    req.on('end', async () => {
+      const { model } = JSON.parse(corpo);
+      res.writeHead(200, { 'Content-Type': 'application/x-ndjson' });
+      for (const completed of [0, 30, 60, 100]) {
+        res.write(JSON.stringify({ status: 'pulling abc123', total: 100, completed }) + '\n');
+        await new Promise((r) => setTimeout(r, 80));
+      }
+      modelosFalsos.push(model);
+      res.end(JSON.stringify({ status: 'success' }) + '\n');
+    });
+    return;
+  }
+  res.writeHead(404).end();
+});
+await new Promise((r) => ollamaFalso.listen(0, '127.0.0.1', r));
+const urlOllamaFalso = `http://127.0.0.1:${ollamaFalso.address().port}`;
 
 console.log('🔨 Compilando o core…');
 execFileSync('go', ['build', '-o', binario, './core'], { cwd: raiz, stdio: 'inherit' });
@@ -121,6 +147,48 @@ try {
     confere(!page.url().includes(token), 'token ficou na URL');
   });
 
+  await caso('primeiro uso: sem Ollama explica a instalação; com Ollama baixa um modelo', async () => {
+    const d = page.getByRole('dialog', { name: 'Vamos preparar a IA no seu computador' });
+    await d.waitFor();
+    await d.getByText(/Ainda não encontrei o Ollama/).waitFor();
+    await d.getByRole('heading', { name: 'Como instalar o Ollama' }).waitFor();
+    confere(await d.getByRole('button', { name: 'Começar a conversar' }).isDisabled(), 'Começar deveria estar desligado sem Ollama');
+    for (const tema of ['claro', 'alto-contraste']) {
+      await page.evaluate((t) => (document.documentElement.dataset.tema = t), tema);
+      await axe(page, '[role="dialog"]', `primeiro-uso/${tema}`);
+    }
+    await page.evaluate(() => (document.documentElement.dataset.tema = 'claro'));
+    await captura(page, 'primeiro-uso-sem-ollama');
+
+    // "Outro computador da casa": aponta para o Ollama falso.
+    await d.getByText('O Ollama está em outro computador da casa?').click();
+    await d.getByLabel('Endereço do Ollama').fill(urlOllamaFalso);
+    await d.getByRole('button', { name: 'Usar este endereço' }).click();
+    await d.getByText(/Encontrei o Ollama \(versão 0\.9\.0\)/).waitFor();
+    await d.getByText(/ainda não tem nenhum modelo/).waitFor();
+    await axe(page, '[role="dialog"]', 'primeiro-uso/com-ollama');
+
+    await d.getByRole('button', { name: 'Baixar llama3.2:3b' }).click();
+    await d.getByRole('radio', { name: 'llama3.2:3b' }).waitFor();
+    const comecar = d.getByRole('button', { name: 'Começar a conversar' });
+    await page.waitForFunction(() => {
+      const b = [...document.querySelectorAll('[role="dialog"] button')].find((x) => x.textContent === 'Começar a conversar');
+      return b && !b.disabled;
+    });
+    await captura(page, 'primeiro-uso-pronto');
+    await comecar.click();
+    await d.waitFor({ state: 'detached' });
+    await page.waitForFunction(() => document.activeElement?.id === 'campo-mensagem');
+
+    const h = { Authorization: `Bearer ${token}` };
+    const cfg = await (await fetch(`${base}/api/config`, { headers: h })).json();
+    confere(cfg.modelo_local === 'llama3.2:3b', `modelo_local: ${cfg.modelo_local}`);
+    confere(cfg.primeiro_uso_concluido === '1', 'primeiro uso não ficou concluído');
+    confere(cfg.roteamento_modo !== 'auto' && cfg.roteamento_modo !== 'remoto', `modo mudou sem escolha: ${cfg.roteamento_modo}`);
+    const est = await (await fetch(`${base}/api/local/estado`, { headers: h })).json();
+    confere(est.concluido && est.pronto, `estado: ${JSON.stringify(est)}`);
+  });
+
   await caso('cabeçalhos de segurança na UI (CSP, nosniff)', async () => {
     const r = await fetch(`${base}/`);
     const csp = r.headers.get('content-security-policy') ?? '';
@@ -138,6 +206,11 @@ try {
   await page.evaluate(() => (document.documentElement.dataset.tema = 'claro'));
 
   await caso('teclado: 1º Tab mostra "Pular para a conversa" e Enter leva ao conteúdo', async () => {
+    // Recarrega para começar do topo; o assistente de primeiro uso não volta.
+    await page.reload();
+    await page.getByRole('heading', { name: /Boas-vindas/ }).waitFor();
+    await page.waitForTimeout(400);
+    confere((await page.getByRole('dialog').count()) === 0, 'o assistente de primeiro uso reapareceu');
     await page.keyboard.press('Tab');
     const ativo = await page.evaluate(() => document.activeElement?.textContent);
     confere(ativo === 'Pular para a conversa', `foco em: ${ativo}`);
@@ -316,6 +389,7 @@ try {
     confere(relevantes.length === 0, relevantes.join('\n'));
   });
 } finally {
+  ollamaFalso.close();
   await navegador.close();
   core.kill('SIGTERM');
   await new Promise((r) => core.once('exit', r));

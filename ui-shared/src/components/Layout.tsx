@@ -4,6 +4,7 @@ import { useChat } from '../hooks/useChat';
 import { useConfig, useSalvarPrefs } from '../hooks/useConfig';
 import { useA11y } from '../hooks/useA11y';
 import { useT } from '../i18n';
+import { estadoLocal } from '../api/api';
 import { Anunciador } from './Anunciador';
 import { AprovacaoFerramenta } from './AprovacaoFerramenta';
 import { AtalhosAjuda } from './AtalhosAjuda';
@@ -11,6 +12,7 @@ import { ChatArea } from './ChatArea';
 import { Comparar } from './Comparar';
 import { ConfigModal } from './ConfigModal';
 import { InputBar, type InputBarRef } from './InputBar';
+import { PrimeiroUso } from './PrimeiroUso';
 import { Sidebar } from './Sidebar';
 import { VLibras } from './VLibras';
 
@@ -40,6 +42,8 @@ export function Layout() {
   const menuRef = useRef<HTMLButtonElement>(null);
 
   const [configAberta, setConfigAberta] = useState(false);
+  const [abaConfig, setAbaConfig] = useState('geral');
+  const [primeiroUsoAberto, setPrimeiroUsoAberto] = useState(false);
   const [compararAberto, setCompararAberto] = useState(false);
   const [atalhosAbertos, setAtalhosAbertos] = useState(false);
   const entradaRef = useRef<InputBarRef>(null);
@@ -69,7 +73,23 @@ export function Layout() {
     anunciar(`${t('a11y.tema')}: ${t(`tema.${prox}`)}`);
   };
 
-  const algumModal = configAberta || compararAberto || atalhosAbertos;
+  // Primeiro uso: se ninguém concluiu o assistente, ele abre sozinho uma vez.
+  useEffect(() => {
+    let vivo = true;
+    estadoLocal()
+      .then((e) => vivo && !e.concluido && setPrimeiroUsoAberto(true))
+      .catch(() => undefined);
+    return () => {
+      vivo = false;
+    };
+  }, []);
+
+  const abrirConfig = (aba = 'geral') => {
+    setAbaConfig(aba);
+    setConfigAberta(true);
+  };
+
+  const algumModal = configAberta || compararAberto || atalhosAbertos || primeiroUsoAberto;
 
   // Atalhos de teclado globais.
   useEffect(() => {
@@ -85,7 +105,7 @@ export function Layout() {
         entradaRef.current?.focar();
       } else if (ctrl && e.key === ',') {
         e.preventDefault();
-        setConfigAberta(true);
+        abrirConfig();
       } else if (e.key === 'Escape' && useAppStore.getState().estaEnviando) {
         parar();
       } else if (e.key === '?' && !ctrl && atalhosSimples && !campoDeTexto(e.target)) {
@@ -125,7 +145,7 @@ export function Layout() {
         <button type="button" className={botaoTopo} onClick={() => setAtalhosAbertos(true)} aria-label={t('topo.atalhos')} title={t('topo.atalhos')}>
           <span aria-hidden="true">⌨️</span>
         </button>
-        <button type="button" className={botaoTopo} onClick={() => setConfigAberta(true)} aria-label={t('topo.config')} title={t('topo.config')}>
+        <button type="button" className={botaoTopo} onClick={() => abrirConfig()} aria-label={t('topo.config')} title={t('topo.config')}>
           <span aria-hidden="true">⚙️</span>
         </button>
         </div>
@@ -146,7 +166,11 @@ export function Layout() {
         </main>
       </div>
 
-      <ConfigModal aberto={configAberta} onFechar={() => setConfigAberta(false)} />
+      <ConfigModal aberto={configAberta} onFechar={() => setConfigAberta(false)} abaInicial={abaConfig}
+        onAbrirAssistente={() => { setConfigAberta(false); setPrimeiroUsoAberto(true); }} />
+      <PrimeiroUso aberto={primeiroUsoAberto}
+        onFechar={() => { setPrimeiroUsoAberto(false); setTimeout(() => entradaRef.current?.focar(), 0); }}
+        onUsarNuvem={() => { setPrimeiroUsoAberto(false); abrirConfig('provedores'); }} />
       <Comparar aberto={compararAberto} onFechar={() => setCompararAberto(false)} />
       <AtalhosAjuda aberto={atalhosAbertos} onFechar={() => setAtalhosAbertos(false)} />
       <AprovacaoFerramenta />
