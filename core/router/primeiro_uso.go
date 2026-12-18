@@ -28,7 +28,8 @@ import (
 
 const (
 	tempoSondagem    = 2 * time.Second
-	maxRespostaTags  = 1 << 20 // 1 MB
+	tempoEstado      = 4 * time.Second // teto para todas as sondagens de uma chamada
+	maxRespostaTags  = 1 << 20         // 1 MB
 	chavePrimeiroUso = "primeiro_uso_concluido"
 )
 
@@ -63,7 +64,13 @@ type estadoLocal struct {
 	Pronto    bool            `json:"pronto"`
 }
 
+// inatividadeDownload: se o Ollama ficar este tempo sem mandar nada, o
+// download é encerrado (evita conexões presas para sempre).
+var inatividadeDownload = 2 * time.Minute
+
 var clienteLocal = &http.Client{
+	// Proxy nil: pedidos para a rede de casa nunca saem por um proxy externo.
+	Transport: &http.Transport{Proxy: nil, ResponseHeaderTimeout: 30 * time.Second},
 	// Sem seguir redirecionamentos: um "Ollama" que redireciona não é Ollama.
 	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 }
@@ -110,12 +117,17 @@ func sondaOllama(ctx context.Context, base, modelo string) estadoOllama {
 	e.Versao = v.Version
 	var tags struct {
 		Models []struct {
-			Name string `json:"name"`
-			Size int64  `json:"size"`
+			Name       string `json:"name"`
+			Size       int64  `json:"size"`
+			RemoteHost string `json:"remote_host"`
 		} `json:"models"`
 	}
 	if err := pegaJSON(ctx, base+"/api/tags", &tags); err == nil {
 		for _, m := range tags.Models {
+			// Modelos "-cloud" rodam no ollama.com: não servem ao modo local.
+			if m.RemoteHost != "" || brain.ModeloNuvem(m.Name) {
+				continue
+			}
 			e.Modelos = append(e.Modelos, modeloLocal{Nome: m.Name, Tamanho: m.Size})
 			if mesmoModelo(m.Name, modelo) {
 				e.ModeloPronto = true
@@ -147,12 +159,14 @@ func (s *Servidor) estadoLocal(w http.ResponseWriter, r *http.Request) {
 	if modelo == "" {
 		modelo = ollama.ModeloPadrao
 	}
+	ctx, cancel := context.WithTimeout(r.Context(), tempoEstado)
+	defer cancel()
 	out := estadoLocal{
-		Ollama: sondaOllama(r.Context(), urlOllama(configs), modelo),
+		Ollama: sondaOllama(ctx, urlOllama(configs), modelo),
 		Modo:   string(brain.ModoDe(configs["roteamento_modo"])),
 	}
 	if u := strings.TrimSuffix(strings.TrimSpace(configs["llamacpp_base_url"]), "/"); u != "" {
-		out.LlamaCpp = &estadoLlamaCpp{URL: u, Rodando: pegaJSON(r.Context(), u+"/health", nil) == nil}
+		out.LlamaCpp = &estadoLlamaCpp{URL: u, Rodando: pegaJSON(ctx, u+"/health", nil) == nil}
 	}
 	out.Pronto = (out.Ollama.Rodando && out.Ollama.ModeloPronto) || (out.LlamaCpp != nil && out.LlamaCpp.Rodando)
 	// Quem já conversava antes desta tela existir não precisa vê-la.
@@ -177,9 +191,19 @@ func (s *Servidor) baixarModelo(w http.ResponseWriter, r *http.Request) {
 	}
 	body.Modelo = strings.TrimSpace(body.Modelo)
 	if !nomeModeloValido.MatchString(body.Modelo) || strings.Contains(body.Modelo, "..") {
-		responderErro(w, http.StatusBadRequest, errors.New("nome de modelo inválido"))
+		responderErro(w, http.StatusBadRequest, errors.New("não reconheci esse nome de modelo; escolha um da lista ou confira a grafia no site do Ollama"))
 		return
 	}
+	if brain.ModeloNuvem(body.Modelo) {
+		responderErro(w, http.StatusBadRequest, errors.New("este modelo roda na nuvem do Ollama, não no seu computador; escolha um modelo local"))
+		return
+	}
+	// Um download por vez: evita encher o disco e prender conexões.
+	if !s.baixando.CompareAndSwap(false, true) {
+		responderErro(w, http.StatusConflict, errors.New("já há um download em andamento; espere ele terminar"))
+		return
+	}
+	defer s.baixando.Store(false)
 	configs, err := s.storage.ListaConfigs()
 	if err != nil {
 		responderErro(w, http.StatusInternalServerError, err)
@@ -188,7 +212,11 @@ func (s *Servidor) baixarModelo(w http.ResponseWriter, r *http.Request) {
 	base := urlOllama(configs)
 
 	pedido, _ := json.Marshal(map[string]any{"model": body.Modelo, "stream": true})
-	req, err := http.NewRequestWithContext(r.Context(), http.MethodPost, base+"/api/pull", bytes.NewReader(pedido))
+	ctx, cancel := context.WithCancel(r.Context())
+	defer cancel()
+	vigia := time.AfterFunc(inatividadeDownload, cancel)
+	defer vigia.Stop()
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, base+"/api/pull", bytes.NewReader(pedido))
 	if err != nil {
 		responderErro(w, http.StatusBadRequest, err)
 		return
@@ -196,23 +224,24 @@ func (s *Servidor) baixarModelo(w http.ResponseWriter, r *http.Request) {
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := clienteLocal.Do(req)
 	if err != nil {
-		responderErro(w, http.StatusBadGateway, errors.New("não encontrei o Ollama neste computador; abra o Ollama e tente de novo"))
+		responderErro(w, http.StatusBadGateway, errors.New("não encontrei o Ollama no endereço configurado; abra o Ollama e tente de novo"))
 		return
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		responderErro(w, http.StatusBadGateway, fmt.Errorf("o Ollama recusou o download (status %d)", resp.StatusCode))
+		responderErro(w, http.StatusBadGateway, fmt.Errorf("o Ollama não aceitou baixar este modelo (código %d); confira o nome e tente de novo", resp.StatusCode))
 		return
 	}
 
 	sse, ok := novoEscritorSSE(w)
 	if !ok {
-		responderErro(w, http.StatusInternalServerError, errors.New("streaming não suportado"))
+		responderErro(w, http.StatusInternalServerError, errors.New("não consegui mostrar o progresso; atualize a página e tente de novo"))
 		return
 	}
 	leitor := bufio.NewScanner(resp.Body)
 	leitor.Buffer(make([]byte, 64<<10), 1<<20)
 	for leitor.Scan() {
+		vigia.Reset(inatividadeDownload)
 		var linha struct {
 			Status    string `json:"status"`
 			Total     int64  `json:"total"`
@@ -226,7 +255,12 @@ func (s *Servidor) baixarModelo(w http.ResponseWriter, r *http.Request) {
 			_ = sse.Envia("erro", map[string]string{"mensagem": "O Ollama não conseguiu baixar o modelo: " + seguranca.CortaUTF8(linha.Error, 300)})
 			return
 		}
-		if err := sse.Envia("progresso", map[string]any{"status": seguranca.CortaUTF8(linha.Status, 120), "completo": linha.Completed, "total": linha.Total}); err != nil {
+		// Números vindos do Ollama são saneados: nada negativo, nada além do total.
+		total, completo := max(linha.Total, 0), max(linha.Completed, 0)
+		if completo > total {
+			completo = total
+		}
+		if err := sse.Envia("progresso", map[string]any{"status": seguranca.CortaUTF8(linha.Status, 120), "completo": completo, "total": total}); err != nil {
 			return
 		}
 		if linha.Status == "success" {
@@ -237,7 +271,12 @@ func (s *Servidor) baixarModelo(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if r.Context().Err() == nil {
+	switch {
+	case r.Context().Err() != nil:
+		// A pessoa cancelou: nada a avisar.
+	case ctx.Err() != nil:
+		_ = sse.Envia("erro", map[string]string{"mensagem": "O Ollama ficou muito tempo sem responder. Confira se ele está aberto e tente de novo."})
+	default:
 		_ = sse.Envia("erro", map[string]string{"mensagem": "O download parou antes de terminar. Confira a internet e tente de novo."})
 	}
 }

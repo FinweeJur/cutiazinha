@@ -1,6 +1,6 @@
 # Guia de Providers — Cutiazinha
 
-> Como configurar cada provedor de IA suportado pelo Cutiazinha.
+> Como configurar cada provedor de IA suportado pela Cutiazinha.
 
 **Palavras-chave:** `deepseek`, `maritaca`, `ollama`, `llamacpp`, `colibri`, `airllm`, `api-key`.
 
@@ -12,24 +12,27 @@ O Ollama roda modelos de IA localmente no seu computador.
 
 ### Instalação
 
-O jeito mais fácil é o **assistente de primeiro uso** 🧭. Ele abre sozinho na primeira vez e também fica em **Configurações → Provedores → Assistente do modelo local**:
+O jeito mais fácil é o **assistente de primeiro uso** 🧭. Ele abre sozinho na primeira vez e também fica em **Configurações → Provedores de IA → Assistente do modelo local**:
 
 - procura o Ollama em `http://localhost:11434` (ou no endereço de outro computador da casa) e verifica de novo a cada 5 segundos;
 - mostra como instalar no seu sistema;
-- baixa um modelo recomendado com barra de progresso: `llama3.2:3b` (padrão, ~2 GB), `qwen2.5:3b` (~2 GB, bom em português) ou `gemma3:4b` (~3,3 GB, pede 8 GB de RAM).
+- baixa um modelo recomendado com barra de progresso: `llama3.2:3b` (padrão, ~2 GB), `qwen3:4b` (~2,5 GB, bom em português) ou `gemma3:4b` (~3,3 GB, pede 8 GB de RAM).
+- não lista os modelos `-cloud` do Ollama: eles rodam no ollama.com, e não no seu computador. Se você escolher um desses como modelo local, a Cutiazinha o trata como **remoto** (e o modo "Sempre no computador" não o usa).
+
+> ⚖️ **Pesos abertos ≠ software livre.** O Qwen 3 usa a licença **Apache 2.0** (livre). O Llama 3.2 (Llama Community License) e o Gemma 3 (Termos Gemma) deixam baixar e usar os pesos, mas têm **regras de uso** que a empresa pode mudar. O assistente mostra a licença ao lado de cada modelo.
 
 Quem prefere o terminal:
 
 1. Acesse [ollama.com](https://ollama.com) e instale para o seu sistema.
 2. Baixe um modelo:
    ```bash
-   ollama pull llama3.1:8b
+   ollama pull llama3.2:3b
    ```
 
-### Configuração no Cutiazinha
+### Configuração na Cutiazinha
 
-- **URL Ollama**: `http://localhost:11434`
-- **Modelo local**: `llama3.1:8b` (ou outro que você tenha baixado)
+- **Endereço do Ollama**: `http://localhost:11434`
+- **Modelo local**: `llama3.2:3b` (ou outro que você tenha baixado)
 - **Onde a IA roda**: `Sempre no computador` (padrão) ou `Automático`
 
 ### Quando usar
@@ -49,7 +52,7 @@ DeepSeek é uma IA chinesa com API compatível com OpenAI.
 1. Acesse [platform.deepseek.com](https://platform.deepseek.com).
 2. Crie uma conta e gere uma API Key.
 
-### Configuração no Cutiazinha
+### Configuração na Cutiazinha
 
 - **Provedor remoto**: `deepseek`
 - **DeepSeek API Key**: sua chave
@@ -71,7 +74,7 @@ Maritaca é uma IA brasileira, muito boa para português.
 1. Acesse [maritaca.ai](https://maritaca.ai).
 2. Crie uma conta e gere uma API Key.
 
-### Configuração no Cutiazinha
+### Configuração na Cutiazinha
 
 - **Provedor remoto**: `maritaca`
 - **Maritaca API Key**: sua chave
@@ -84,16 +87,16 @@ Maritaca é uma IA brasileira, muito boa para português.
 
 ---
 
-## llama.cpp (futuro)
+## llama.cpp
 
-llama.cpp é um servidor de inferência local extremamente eficiente.
+O llama.cpp (licença MIT) roda modelos no formato GGUF com muito pouca memória. É uma alternativa livre ao Ollama.
 
-### Como será configurado
+### Configuração na Cutiazinha
 
-- Rodar `llama.cpp server` localmente.
-- Configurar URL no Cutiazinha.
+1. Rode o servidor: `llama-server -m seu-modelo.gguf --port 8081`.
+2. Em **Configurações → Provedores de IA**, preencha o **endereço do llama.cpp** (ex.: `http://localhost:8081`).
 
-Status: adapter criado, implementação em andamento.
+Ele conta como **local** quando o endereço é deste computador ou da sua rede de casa. O assistente de primeiro uso também o reconhece: com o llama.cpp respondendo, a Cutiazinha já fica pronta.
 
 ---
 
@@ -104,7 +107,7 @@ Colibri é um engine C puro para rodar modelos grandes em hardware modesto.
 ### Como será configurado
 
 - Instalar binário `coli`.
-- Configurar caminho no Cutiazinha.
+- Configurar caminho na Cutiazinha.
 
 Status: adapter criado, integração via subprocesso planejada.
 
@@ -117,7 +120,7 @@ AirLLM permite rodar modelos enormes (70B+) em GPUs pequenas via Python.
 ### Configuração
 
 - Rodar o servidor AirLLM Python localmente.
-- Configurar URL proxy no Cutiazinha.
+- Configurar URL proxy na Cutiazinha.
 
 Status: experimental, não priorizado.
 
@@ -135,7 +138,7 @@ Atualmente requer adaptação no código. Veja `adapters/llm/generic/`.
 
 ## Roteamento automático
 
-O Cutiazinha pode escolher sozinho qual provider usar:
+A Cutiazinha pode escolher sozinho qual provider usar:
 
 - **Tarefas simples** → Ollama local.
 - **Tarefas complexas** → DeepSeek/Maritaca remoto.

@@ -69,6 +69,7 @@ type Servidor struct {
 	comparacoes sync.Map // id -> *comparacao
 	limitador   *limitador
 	recarregaMu sync.Mutex
+	baixando    atomic.Bool // um download de modelo por vez
 	mcpMu       sync.Mutex
 }
 

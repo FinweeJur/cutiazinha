@@ -72,7 +72,7 @@ Pense numa casa: por padrão, as conversas **não saem do quintal**. Só saem qu
 | Busca web | o termo buscado | DuckDuckGo ou a sua instância SearXNG |
 | Ler página | o endereço da página (com aprovação) | o site |
 | VLibras (desligado por padrão) | o texto a traduzir | servidores do gov.br |
-| Baixar modelo (assistente de primeiro uso) | o nome do modelo | o seu Ollama, que baixa do repositório público de modelos do Ollama |
+| Baixar modelo (assistente de primeiro uso) | o nome do modelo | o seu Ollama, que baixa do repositório público de modelos do Ollama (o repositório vê o seu IP; o app do Ollama também procura atualizações no ollama.com) |
 | Transcrição de voz (whisper.cpp) | o áudio | o servidor whisper que você configurou (normalmente local) |
 
 O modo **local** ("Sempre no computador") é o **padrão**: o core recusa provedores remotos e desliga a busca web. Para usar a nuvem, você precisa escolher isso nas Configurações.

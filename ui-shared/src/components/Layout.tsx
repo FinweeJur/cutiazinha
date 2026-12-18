@@ -77,7 +77,12 @@ export function Layout() {
   useEffect(() => {
     let vivo = true;
     estadoLocal()
-      .then((e) => vivo && !e.concluido && setPrimeiroUsoAberto(true))
+      // Só abre se ninguém começou a usar a página (foco ainda no corpo):
+      // não rouba o foco de quem já pulou para o conteúdo ou está digitando.
+      .then((e) => {
+        const ocioso = !document.activeElement || document.activeElement === document.body;
+        if (vivo && !e.concluido && ocioso) setPrimeiroUsoAberto(true);
+      })
       .catch(() => undefined);
     return () => {
       vivo = false;

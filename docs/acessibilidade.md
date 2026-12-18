@@ -31,7 +31,7 @@ Seguimos a **WCAG 2.2 nível AA** e o **eMAG 3.1**.
 - Região `aria-live` que avisa "Cutiazinha está respondendo…" e lê a resposta pronta **uma vez** (não palavra por palavra).
 - Cada mensagem é um `article` com o nome de quem falou.
 - Erros com `role="alert"`.
-- **Assistente de primeiro uso**: diálogo com foco preso, passos com títulos, escolhas em `fieldset` com `legend`, barra `<progress>` com rótulo, e anúncios do download **a cada 25%** (sem inundar o leitor de tela). A verificação automática do Ollama a cada 5 s só é anunciada quando ele aparece. Ao terminar, o foco vai direto para o campo de mensagem.
+- **Assistente de primeiro uso**: diálogo com foco contido; o foco começa no texto de introdução (não no ×); passos com títulos, escolhas em `fieldset` com `legend`, barra `<progress>` com rótulo, e anúncios do download **a cada 25%** (sem inundar o leitor de tela). A verificação automática do Ollama a cada 5 s só é anunciada quando ele aparece. "Começar a conversar" usa `aria-disabled` e explica o que falta (continua no Tab). Fechar pelo × ou Esc fecha só por agora. Ele só abre sozinho se ninguém começou a usar a página. Ao terminar, o foco vai direto para o campo de mensagem.
 
 ### 👁️ Visual (Configurações → Acessibilidade)
 - Temas **claro**, **escuro**, **alto contraste** (preto, branco e amarelo) e **seguir o sistema**.

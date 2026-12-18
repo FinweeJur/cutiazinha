@@ -36,6 +36,14 @@ func EhLocal(p interfaces.ILLM) bool {
 	return false
 }
 
+// ModeloNuvem diz se um nome de modelo do Ollama roda na nuvem do ollama.com
+// (ex.: "gpt-oss:120b-cloud"). Esses modelos aparecem na lista local, mas
+// mandam as conversas para fora do computador.
+func ModeloNuvem(nome string) bool {
+	n := strings.ToLower(strings.TrimSpace(nome))
+	return strings.HasSuffix(n, "-cloud") || strings.HasSuffix(n, ":cloud")
+}
+
 // URLLocal é a versão exportada de urlLocal (usada na tela de primeiro uso).
 func URLLocal(bruta string) bool { return urlLocal(bruta) }
 
@@ -61,7 +69,11 @@ func urlLocal(bruta string) bool {
 
 // adiciona coloca o provedor na lista certa conforme o endereço.
 func adiciona(locais, remotos *[]interfaces.ILLM, p interfaces.ILLM, baseURL string) {
-	if urlLocal(baseURL) {
+	adicionaComo(locais, remotos, p, urlLocal(baseURL))
+}
+
+func adicionaComo(locais, remotos *[]interfaces.ILLM, p interfaces.ILLM, local bool) {
+	if local {
 		*locais = append(*locais, provedorMarcado{p, true})
 	} else {
 		*remotos = append(*remotos, provedorMarcado{p, false})
@@ -86,7 +98,10 @@ func MontaRoteador(storage interfaces.IStorage) *RoteadorTarefas {
 		remotos = append(remotos, provedorMarcado{demoRemoto, false})
 	} else {
 		// Ollama e llama.cpp só contam como locais se o endereço for local.
-		adiciona(&locais, &remotos, ollama.Novo(configs["ollama_base_url"], configs["modelo_local"]), configs["ollama_base_url"])
+		// Modelos "-cloud" do Ollama rodam nos servidores do ollama.com:
+		// mesmo com o Ollama em casa, contam como remotos.
+		adicionaComo(&locais, &remotos, ollama.Novo(configs["ollama_base_url"], configs["modelo_local"]),
+			urlLocal(configs["ollama_base_url"]) && !ModeloNuvem(configs["modelo_local"]))
 		if u := configs["llamacpp_base_url"]; u != "" {
 			adiciona(&locais, &remotos, llamacpp.Novo(u, configs["modelo_llamacpp"]), u)
 		}

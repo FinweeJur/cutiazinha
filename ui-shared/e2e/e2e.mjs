@@ -119,6 +119,20 @@ if (!subiu) {
   throw new Error(`o core não subiu em 10 s:\n${logCore}`);
 }
 
+// O E2E não depende da porta 11434: aponta o Ollama para uma porta fechada.
+const fechado = createServer();
+await new Promise((r) => fechado.listen(0, '127.0.0.1', r));
+const urlFechada = `http://127.0.0.1:${fechado.address().port}`;
+await new Promise((r) => fechado.close(r));
+{
+  const r = await fetch(`${base}/api/config`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ollama_base_url: urlFechada }),
+  });
+  if (!r.ok) throw new Error(`não consegui configurar o Ollama fechado: ${r.status}`);
+}
+
 const navegador = await chromium.launch();
 // bypassCSP só para injetar o axe-core: a CSP real é conferida num caso separado.
 const contexto = await navegador.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: capturas ? 2 : 1, bypassCSP: true });
@@ -152,7 +166,9 @@ try {
     await d.waitFor();
     await d.getByText(/Ainda não encontrei o Ollama/).waitFor();
     await d.getByRole('heading', { name: 'Como instalar o Ollama' }).waitFor();
-    confere(await d.getByRole('button', { name: 'Começar a conversar' }).isDisabled(), 'Começar deveria estar desligado sem Ollama');
+    const comecarDesligado = d.getByRole('button', { name: 'Começar a conversar' });
+    confere((await comecarDesligado.getAttribute('aria-disabled')) === 'true', 'Começar deveria estar desligado sem Ollama');
+    confere(await page.evaluate(() => !!document.activeElement?.hasAttribute('data-foco-inicial')), 'foco inicial deveria estar no texto de introdução');
     for (const tema of ['claro', 'alto-contraste']) {
       await page.evaluate((t) => (document.documentElement.dataset.tema = t), tema);
       await axe(page, '[role="dialog"]', `primeiro-uso/${tema}`);
@@ -161,8 +177,9 @@ try {
     await captura(page, 'primeiro-uso-sem-ollama');
 
     // "Outro computador da casa": aponta para o Ollama falso.
-    await d.getByText('O Ollama está em outro computador da casa?').click();
+    await d.getByText('O Ollama está em outro computador da sua casa?').click();
     await d.getByLabel('Endereço do Ollama').fill(urlOllamaFalso);
+    confere((await d.getByLabel('Endereço do Ollama').inputValue()) === urlOllamaFalso, 'endereço não preenchido');
     await d.getByRole('button', { name: 'Usar este endereço' }).click();
     await d.getByText(/Encontrei o Ollama \(versão 0\.9\.0\)/).waitFor();
     await d.getByText(/ainda não tem nenhum modelo/).waitFor();
@@ -173,7 +190,7 @@ try {
     const comecar = d.getByRole('button', { name: 'Começar a conversar' });
     await page.waitForFunction(() => {
       const b = [...document.querySelectorAll('[role="dialog"] button')].find((x) => x.textContent === 'Começar a conversar');
-      return b && !b.disabled;
+      return b?.getAttribute('aria-disabled') === 'false';
     });
     await captura(page, 'primeiro-uso-pronto');
     await comecar.click();
@@ -207,9 +224,11 @@ try {
 
   await caso('teclado: 1º Tab mostra "Pular para a conversa" e Enter leva ao conteúdo', async () => {
     // Recarrega para começar do topo; o assistente de primeiro uso não volta.
+    const estadoVeio = page.waitForResponse((r) => r.url().includes('/api/local/estado'));
     await page.reload();
     await page.getByRole('heading', { name: /Boas-vindas/ }).waitFor();
-    await page.waitForTimeout(400);
+    await estadoVeio;
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
     confere((await page.getByRole('dialog').count()) === 0, 'o assistente de primeiro uso reapareceu');
     await page.keyboard.press('Tab');
     const ativo = await page.evaluate(() => document.activeElement?.textContent);

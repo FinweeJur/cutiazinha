@@ -65,6 +65,9 @@ func urlHTTP(v string) error {
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 		return fmt.Errorf("URL inválida: %q (precisa começar com http:// ou https://)", v)
 	}
+	if u.RawQuery != "" || u.Fragment != "" || u.ForceQuery {
+		return errors.New("use só o endereço, sem ? ou # (ex.: http://localhost:11434)")
+	}
 	if u.User != nil {
 		return errors.New("não coloque usuário/senha dentro da URL")
 	}

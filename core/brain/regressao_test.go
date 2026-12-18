@@ -101,3 +101,19 @@ func TestModoLocalSemModeloExplicaOQueFazer(t *testing.T) {
 		t.Fatalf("erro deveria orientar a instalar um modelo local: %v", err)
 	}
 }
+
+func TestModeloNuvemDoOllamaNaoContaComoLocal(t *testing.T) {
+	for nome, quer := range map[string]bool{"gpt-oss:120b-cloud": true, "x:cloud": true, "llama3.2:3b": false, "cloudy:1b": false, "": false} {
+		if ModeloNuvem(nome) != quer {
+			t.Errorf("ModeloNuvem(%q) != %v", nome, quer)
+		}
+	}
+	s, _ := NovoArmazenamentoLocal(":memory:")
+	t.Cleanup(func() { s.Fecha() })
+	_ = s.DefineConfig("ollama_base_url", "http://localhost:11434")
+	_ = s.DefineConfig("modelo_local", "gpt-oss:120b-cloud")
+	r := MontaRoteador(s)
+	if p := r.Provedor("Ollama"); p == nil || EhLocal(p) {
+		t.Fatal("Ollama com modelo -cloud não pode contar como local")
+	}
+}

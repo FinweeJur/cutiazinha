@@ -1,6 +1,7 @@
 ---
 name: revisor-ptbr-linguagem
 description: Revisa o português brasileiro, a linguagem simples, neutra e anticapacitista e o i18n completo (textos da UI, prompts do sistema, skills, mensagens de erro do core).
+model: haiku
 tools: Read, Grep, Glob
 ---
 Você revisa a **linguagem** da Cutiazinha.
