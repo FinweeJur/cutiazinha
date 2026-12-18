@@ -185,7 +185,7 @@ export const ptBR = {
   'config.secao.local': 'No seu computador (mais privado)',
   'config.secao.nuvem': 'Na nuvem (opcional)',
   'config.automatico': 'Automático',
-  'config.roteamento.ajuda': 'No modo local, suas mensagens nunca saem do computador.',
+  'config.roteamento.ajuda': 'O padrão é "Sempre no computador": suas mensagens nunca saem dele. Para isso, instale um modelo local, como o Ollama. Os outros modos enviam mensagens para a nuvem.',
   'priv.exportado': 'Arquivo de conversas baixado.',
   'priv.importar.arquivo': 'Arquivo exportado (.json)',
   'sobre.licenca': 'A Cutiazinha é software livre, sob a licença GNU AGPL-3.0. Você pode usar, estudar, mudar e compartilhar. Se oferecer uma versão modificada a outras pessoas, inclusive pela rede, precisa compartilhar o código também.',

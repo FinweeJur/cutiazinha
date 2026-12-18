@@ -30,11 +30,28 @@ type RoteadorTarefas struct {
 	Todos []interfaces.ILLM
 }
 
+// ModoPadrao é "local": por soberania digital, nada sai do computador
+// sem a pessoa usuária escolher a nuvem nas Configurações.
+const ModoPadrao = ModoLocal
+
+// ModoDe interpreta o valor salvo; vazio ou desconhecido vira ModoPadrao.
+func ModoDe(v string) ModoRoteamento {
+	switch m := ModoRoteamento(strings.ToLower(strings.TrimSpace(v))); m {
+	case ModoAuto, ModoLocal, ModoRemoto:
+		return m
+	}
+	return ModoPadrao
+}
+
+// dicaModoLocal explica o que fazer quando nenhum modelo local responde.
+const dicaModoLocal = "Nenhum modelo no seu computador respondeu. Instale e abra o Ollama (ollama.com) ou o llama.cpp, ou mude \"Onde a IA roda\" nas Configurações para usar a nuvem."
+
+// errModoLocalSemModelo é mostrado à pessoa usuária (por isso a maiúscula).
+var errModoLocalSemModelo = fmt.Errorf("%s", dicaModoLocal)
+
 // NovoRoteadorTarefas cria o roteador.
 func NovoRoteadorTarefas(local, remoto interfaces.ILLM, modo ModoRoteamento) *RoteadorTarefas {
-	if modo == "" {
-		modo = ModoAuto
-	}
+	modo = ModoDe(string(modo))
 	r := &RoteadorTarefas{Local: local, Remoto: remoto, Modo: modo}
 	for _, p := range []interfaces.ILLM{local, remoto} {
 		if p != nil {
@@ -95,6 +112,9 @@ func (r *RoteadorTarefas) CompletaStream(ctx context.Context, req interfaces.Req
 	}
 	cadeia := r.cadeia(principal)
 	if len(cadeia) == 0 {
+		if r.Modo == ModoLocal {
+			return errModoLocalSemModelo
+		}
 		return fmt.Errorf("nenhum provedor disponível para o modo %s", r.Modo)
 	}
 
@@ -127,6 +147,9 @@ func (r *RoteadorTarefas) CompletaStream(ctx context.Context, req interfaces.Req
 			return err
 		}
 		erros = append(erros, fmt.Sprintf("%s: %v", p.Nome(), err))
+	}
+	if r.Modo == ModoLocal {
+		return fmt.Errorf("%s (%s)", dicaModoLocal, strings.Join(erros, "; "))
 	}
 	return fmt.Errorf("todos os provedores falharam — %s", strings.Join(erros, "; "))
 }

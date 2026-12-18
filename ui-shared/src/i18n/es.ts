@@ -185,7 +185,7 @@ export const es: Record<ChaveTexto, string> = {
   'config.secao.local': 'En tu computadora (más privado)',
   'config.secao.nuvem': 'En la nube (opcional)',
   'config.automatico': 'Automático',
-  'config.roteamento.ajuda': 'En el modo local, tus mensajes nunca salen de la computadora.',
+  'config.roteamento.ajuda': 'El modo predeterminado es "Siempre en la computadora": tus mensajes nunca salen de ella. Para eso, instala un modelo local, como Ollama. Los otros modos envían mensajes a la nube.',
   'priv.exportado': 'Archivo de conversaciones descargado.',
   'priv.importar.arquivo': 'Archivo exportado (.json)',
   'sobre.licenca': 'Cutiazinha es software libre, bajo la licencia GNU AGPL-3.0. Puedes usarlo, estudiarlo, cambiarlo y compartirlo. Si ofreces una versión modificada a otras personas, incluso por la red, también debes compartir el código.',

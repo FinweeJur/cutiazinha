@@ -3,6 +3,7 @@ package brain
 import (
 	"context"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"cutiazinha/core/interfaces"
@@ -78,5 +79,25 @@ func TestMigraHistoricoEmTextoPuro(t *testing.T) {
 	msgs, _ := novo.ListaMensagens("c1")
 	if len(msgs) != 1 || msgs[0].Conteudo != "segredo antigo" {
 		t.Fatalf("mensagem migrada ilegível: %+v", msgs)
+	}
+}
+
+func TestModoPadraoLocal(t *testing.T) {
+	casos := map[string]ModoRoteamento{"": ModoLocal, "xyz": ModoLocal, " Auto ": ModoAuto, "remoto": ModoRemoto, "local": ModoLocal}
+	for v, quer := range casos {
+		if got := ModoDe(v); got != quer {
+			t.Errorf("ModoDe(%q) = %q, quer %q", v, got, quer)
+		}
+	}
+	if r := NovoRoteadorTarefas(nil, nil, ""); r.Modo != ModoLocal {
+		t.Fatalf("modo vazio deveria ser local, veio %q", r.Modo)
+	}
+}
+
+func TestModoLocalSemModeloExplicaOQueFazer(t *testing.T) {
+	r := NovoRoteadorTarefas(nil, nil, ModoLocal)
+	err := r.CompletaStream(context.Background(), interfaces.RequisicaoChat{}, nil)
+	if err == nil || !strings.Contains(err.Error(), "Ollama") {
+		t.Fatalf("erro deveria orientar a instalar um modelo local: %v", err)
 	}
 }

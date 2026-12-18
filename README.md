@@ -27,7 +27,7 @@
 
 **Cutiazinha** é uma interface de IA leve e privada, inspirada no Google Gemini, mas focada em:
 
-- **Privacidade**: **local primeiro** (Ollama, llama.cpp). APIs remotas (Maritaca, DeepSeek) são opcionais e proprietárias: o texto sai do seu computador quando você as usa.
+- **Privacidade**: **local por padrão** (Ollama, llama.cpp): o modo "Sempre no computador" vem ligado. APIs remotas (Maritaca, DeepSeek) são opcionais e proprietárias: o texto sai do seu computador quando você as usa.
 - **Leveza**: core em Go, consumindo pouca RAM (ideal para PCs básicos e celulares antigos).
 - **Multimodalidade**: texto, voz, imagens e PDFs.
 - **Independência**: não depende de OpenAI/GPT nem Groq.

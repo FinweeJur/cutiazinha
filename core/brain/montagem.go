@@ -143,10 +143,7 @@ func MontaRoteador(storage interfaces.IStorage) *RoteadorTarefas {
 		}
 	}
 
-	modo := ModoRoteamento(configs["roteamento_modo"])
-	if modo != ModoLocal && modo != ModoRemoto {
-		modo = ModoAuto
-	}
+	modo := ModoDe(configs["roteamento_modo"])
 	r := NovoRoteadorTarefas(local, remoto, modo)
 	todos := append(append([]interfaces.ILLM{}, locais...), remotos...)
 	r.Todos = todos

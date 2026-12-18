@@ -74,7 +74,7 @@ Pense numa casa: por padrão, as conversas **não saem do quintal**. Só saem qu
 | VLibras (desligado por padrão) | o texto a traduzir | servidores do gov.br |
 | Transcrição de voz (whisper.cpp) | o áudio | o servidor whisper que você configurou (normalmente local) |
 
-No modo **local**, o core recusa provedores remotos e desliga a busca web.
+O modo **local** ("Sempre no computador") é o **padrão**: o core recusa provedores remotos e desliga a busca web. Para usar a nuvem, você precisa escolher isso nas Configurações.
 Para a LGPD: o Cutiazinha não coleta nada. Quem trata dados é o provedor remoto que você escolher.
 
 ## 4. Como verificar

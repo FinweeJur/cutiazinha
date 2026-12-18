@@ -264,6 +264,14 @@ try {
     await cel.close();
   });
 
+  await caso('modo padrão é local: a nuvem fica de fora da comparação', async () => {
+    const h = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
+    const r = await fetch(`${base}/api/comparar`, { method: 'POST', headers: h, body: JSON.stringify({ prompt: 'oi' }) });
+    confere(r.status >= 400, `comparar no modo local deveria recusar (só 1 provedor local), veio ${r.status}`);
+    const s = await fetch(`${base}/api/config`, { method: 'POST', headers: h, body: JSON.stringify({ roteamento_modo: 'auto' }) });
+    confere(s.ok, `mudar para auto: ${s.status}`);
+  });
+
   await caso('comparar sem ver os nomes: duas respostas, voto revela os nomes', async () => {
     await page.evaluate(() => (document.documentElement.dataset.tema = 'claro'));
     await page.getByRole('button', { name: 'Comparar modelos' }).click();

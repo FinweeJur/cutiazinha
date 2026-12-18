@@ -56,7 +56,7 @@ export function ConfigModal({ aberto, onFechar, abaInicial = 'geral' }: { aberto
     <div>
       <CampoSelect rotulo={t('config.idioma')} valor={rascunho.idioma || 'pt-BR'} onMudar={(v) => mudar('idioma', v)}
         opcoes={idiomasDisponiveis.map((i) => ({ valor: i.codigo, rotulo: i.nome }))} />
-      <CampoSelect rotulo={t('config.roteamento')} valor={rascunho.roteamento_modo || 'auto'} onMudar={(v) => mudar('roteamento_modo', v)}
+      <CampoSelect rotulo={t('config.roteamento')} valor={rascunho.roteamento_modo || 'local'} onMudar={(v) => mudar('roteamento_modo', v)}
         ajuda={t('config.roteamento.ajuda')}
         opcoes={[
           { valor: 'local', rotulo: t('config.roteamento.local') },

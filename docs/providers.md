@@ -22,7 +22,7 @@ O Ollama roda modelos de IA localmente no seu computador.
 
 - **URL Ollama**: `http://localhost:11434`
 - **Modelo local**: `llama3.1:8b` (ou outro que você tenha baixado)
-- **Modo de roteamento**: `Automático` ou `Sempre local`
+- **Onde a IA roda**: `Sempre no computador` (padrão) ou `Automático`
 
 ### Quando usar
 
@@ -132,7 +132,7 @@ O Cutiazinha pode escolher sozinho qual provider usar:
 - **Tarefas simples** → Ollama local.
 - **Tarefas complexas** → DeepSeek/Maritaca remoto.
 
-Para ativar, configure **Modo de roteamento** = `Automático`.
+Para ativar, mude **Onde a IA roda** para `Automático`. O padrão é `Sempre no computador` (local-first): nada sai da sua máquina sem você escolher.
 
 ---
 

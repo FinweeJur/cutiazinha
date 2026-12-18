@@ -118,7 +118,7 @@ func TestBuscaWebDesligadaNoModoLocal(t *testing.T) {
 	if _, ok := reg.Pega("busca_web"); ok {
 		t.Fatal("busca web não deveria existir no modo local")
 	}
-	reg = a.srv.montaFerramentas(map[string]string{"busca_web_ativa": "1"})
+	reg = a.srv.montaFerramentas(map[string]string{"busca_web_ativa": "1", "roteamento_modo": "auto"})
 	f, ok := reg.Pega("ler_pagina")
 	if !ok || !f.Sensivel() {
 		t.Fatal("ler_pagina deve existir e pedir aprovação (anti-exfiltração)")

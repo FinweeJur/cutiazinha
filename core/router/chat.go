@@ -117,7 +117,7 @@ func (s *Servidor) montaFerramentas(configs map[string]string) *ferramentas.Regi
 	}
 	// No modo "Sempre no computador", a busca web fica desligada: a consulta
 	// sairia da máquina. (Servidores MCP seguem a escolha da pessoa e pedem aprovação.)
-	if configs["busca_web_ativa"] == "1" && configs["roteamento_modo"] != "local" {
+	if configs["busca_web_ativa"] == "1" && brain.ModoDe(configs["roteamento_modo"]) != brain.ModoLocal {
 		reg.Adiciona(ferramentas.Busca{Provedor: configs["busca_provedor"], SearxngURL: configs["searxng_url"]})
 		reg.Adiciona(ferramentas.LerPagina{})
 	}

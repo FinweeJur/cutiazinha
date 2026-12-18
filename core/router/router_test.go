@@ -568,7 +568,7 @@ func TestFluxoComFerramenta(t *testing.T) {
 		w.Write([]byte(`{"results":[{"title":"Cutia","url":"https://exemplo.org","content":"roedor"}]}`))
 	}))
 	defer searx.Close()
-	a.req(t, http.MethodPost, "/api/config", map[string]string{"busca_web_ativa": "1", "busca_provedor": "searxng", "searxng_url": searx.URL})
+	a.req(t, http.MethodPost, "/api/config", map[string]string{"roteamento_modo": "auto", "busca_web_ativa": "1", "busca_provedor": "searxng", "searxng_url": searx.URL})
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
